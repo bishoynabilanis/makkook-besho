@@ -48,6 +48,8 @@ if (stats && Array.isArray(stats.platforms)) {
     JSON.stringify({ t: now.toISOString(), platforms: stats.platforms.map((p) => ({ id: p.id,
       m: Object.fromEntries((p.metrics || []).filter((m) => KEEP.includes(m.key) && m.state === "ok" && typeof m.value === "number").map((m) => [m.key, m.value])) })) }) + "\n");
 }
+writeFileSync(new URL("index.json", histDir),
+  JSON.stringify({ updated: now.toISOString(), files: readdirSync(histDir).filter((x) => x.endsWith(".jsonl")).sort() }, null, 2) + "\n");
 const history = { work: readHist("work-"), stats: readHist("stats-") };
 const batch = D.analyze({ screen, stats, history }, now);
 
