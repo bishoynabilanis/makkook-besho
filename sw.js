@@ -1,6 +1,6 @@
 /* مكوك بيشو — الشبكة أولًا عشان نفس الرابط يجيب أحدث نسخة دايمًا، والكاش fallback أوفلاين */
-var CACHE = "makkook-besho-v16";
-var FILES = ["./", "index.html", "app.js", "model.js", "highs-engine.js", "19-wasm-data.js", "manifest.json", "version.json", "icon-192.png", "icon-512.png"];
+var CACHE = "makkook-besho-v17";
+var FILES = ["./", "index.html", "app.js", "model.js", "decisions.js", "highs-engine.js", "19-wasm-data.js", "manifest.json", "version.json", "icon-192.png", "icon-512.png"];
 /* الملفات الكبيرة الثابتة: كاش أولًا (مش بتتغير، وحجمها ٧ ميجا — منعيدش تحميلها كل مرة) */
 function cacheFirst(url) {
   return url.indexOf("wasm-data.js") !== -1 || url.indexOf(".png") !== -1;

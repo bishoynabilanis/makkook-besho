@@ -1,0 +1,346 @@
+/* مكوك بيشو — مخ القرارات (النسخة ١٧)
+   قواعد ثابتة وواضحة: نفس المدخلات بتطلع نفس القرارات كل مرة. مفيش ذكاء توليدي ولا تخمين.
+   كل قرار بيطلع معاه «ليه» فيها نفس الأرقام اللي قرأها، عشان القرار يتثبت منه.
+   بيشتغل في المتصفح (window.MakkookDecisions) وفي node (module.exports) — نفس الملف للاتنين. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== "undefined" && module.exports) { module.exports = api; }
+  if (root) { root.MakkookDecisions = api; }
+})(typeof self !== "undefined" ? self : (typeof globalThis !== "undefined" ? globalThis : this), function () {
+  "use strict";
+
+  var HOUR = 3600000, DAY = 24 * HOUR;
+
+  /* ---------- أدوات صغيرة ---------- */
+  function toTime(iso) { var t = Date.parse(iso || ""); return isNaN(t) ? null : t; }
+  function daysOld(t, now) { return Math.floor((now - t) / DAY); }
+  function hoursOld(t, now) { return Math.floor((now - t) / HOUR); }
+
+  /* صياغة «من كام يوم» بالعربي */
+  function agoDays(d) {
+    if (d <= 0) return "النهارده";
+    if (d === 1) return "من يوم";
+    if (d === 2) return "من يومين";
+    if (d <= 10) return "من " + d + " أيام";
+    return "من " + d + " يوم";
+  }
+  function agoHours(h) {
+    if (h >= 24) return agoDays(Math.floor(h / 24));
+    if (h <= 0) return "من أقل من ساعة";
+    if (h === 1) return "من ساعة";
+    if (h === 2) return "من ساعتين";
+    if (h <= 10) return "من " + h + " ساعات";
+    return "من " + h + " ساعة";
+  }
+
+  function platform(stats, id) {
+    if (!stats || !stats.platforms) return null;
+    for (var i = 0; i < stats.platforms.length; i++) if (stats.platforms[i].id === id) return stats.platforms[i];
+    return null;
+  }
+  function metric(p, key) {
+    if (!p || !p.metrics) return null;
+    for (var i = 0; i < p.metrics.length; i++) {
+      var m = p.metrics[i];
+      if (m.key === key && m.state === "ok" && typeof m.value === "number") return m.value;
+    }
+    return null;
+  }
+  /* أحدث عنصر له تاريخ صحيح — عنصر من غير تاريخ «مجهول» ومابيتفسّرش كحالة وحشة */
+  function newestDatedItem(p) {
+    if (!p || !p.items) return null;
+    var best = null, bestT = -1;
+    for (var i = 0; i < p.items.length; i++) {
+      var t = toTime(p.items[i].date);
+      if (t !== null && t > bestT) { bestT = t; best = p.items[i]; }
+    }
+    return best;
+  }
+  function itemViews(item) {
+    if (!item || !item.metrics) return null;
+    for (var i = 0; i < item.metrics.length; i++) {
+      if (item.metrics[i].label === "مشاهدات" && typeof item.metrics[i].value === "number") return item.metrics[i].value;
+    }
+    return null;
+  }
+  function median(nums) {
+    if (!nums.length) return null;
+    var s = nums.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  function mk(key, group, priority, title, why, action, source) {
+    return { key: key, group: group, priority: priority, title: title, why: why, action: action, source: source };
+  }
+
+  /* ---------- القواعد ---------- */
+  var RULES = [
+    /* ١) يوتيوب المهندس اتأخر عن النشر */
+    function rYtOverdue(f, now) {
+      var p = platform(f.stats, "youtube");
+      var it = newestDatedItem(p);
+      if (!it) return null;
+      var d = daysOld(toTime(it.date), now);
+      if (d < 4) return null;
+      var subs = metric(p, "subs_gained_7d");
+      var why = "آخر فيديو «" + it.title + "» نزل " + agoDays(d) + ".";
+      if (subs !== null && subs > 0) why += " والقناة بتكسب مشتركين: +" + subs + " آخر ٧ أيام — الناس مستنية.";
+      return mk("yt-overdue", "decide", 50 + Math.min(d, 20),
+        "قناة المهندس على يوتيوب محتاجة فيديو جديد",
+        why, "جهّز موضوع الحلقة الجاية وابدأ تصوير النهارده.", "أرقام القنوات");
+    },
+    /* ٢) حد من الفريق واقف (blocked) */
+    function rStaffBlocked(f, now) {
+      if (!f.screen || !f.screen.staff) return null;
+      var out = [];
+      for (var i = 0; i < f.screen.staff.length && out.length < 3; i++) {
+        var s = f.screen.staff[i];
+        if (s.state !== "blocked") continue;
+        var t = toTime(s.time);
+        var fem = s.g === "f";
+        var since = t ? agoHours(hoursOld(t, now)) : "من فترة";
+        out.push(mk("staff-blocked-" + s.id, "decide", 60,
+          s.name + " (" + s.title + ") " + (fem ? "واقفة" : "واقف"),
+          (fem ? "حالتها" : "حالته") + " «واقفة» على شاشة المكتب " + since + ".",
+          "شوف " + (fem ? "محتاجة" : "محتاج") + " إيه عشان " + (fem ? "ترجع" : "يرجع") + " يشتغل.", "شاشة المكتب"));
+      }
+      return out.length ? out : null;
+    },
+    /* ٣) تريند رادار لسه قناة صغيرة محتاجة دفعة */
+    function rTrPush(f) {
+      var p = platform(f.stats, "trendradar_youtube");
+      if (!p) return null;
+      var subs = metric(p, "subscribers");
+      var views15 = metric(p, "views_last_15_videos");
+      if (subs === null && views15 === null) return null;
+      if ((subs !== null && subs >= 25) || (views15 !== null && views15 >= 2000)) return null;
+      return mk("tr-push", "watch", 30,
+        "تريند رادار محتاجة دفعة نشر",
+        "القناة عندها " + (subs !== null ? subs : "؟") + " مشترك و" + (views15 !== null ? views15 : "؟") + " مشاهدة لآخر ١٥ فيديو — لسه في البداية.",
+        "ثبّت نشر حلقة كل يومين على الأقل عشان الخوارزمية تلقطها.", "أرقام القنوات");
+    },
+    /* ٤) يوتيوب بيكسب مشتركين */
+    function rYtMomentum(f) {
+      var p = platform(f.stats, "youtube");
+      var subs = metric(p, "subs_gained_7d");
+      if (subs === null || subs < 1) return null;
+      var v48 = metric(p, "views_48h");
+      var why = "+" + subs + " مشترك جديد آخر ٧ أيام";
+      if (v48 !== null) why += "، و" + v48 + " مشاهدة آخر ٤٨ ساعة";
+      return mk("yt-momentum", "working", 10 + Math.min(subs, 30),
+        "يوتيوب المهندس بيكسب مشتركين",
+        why + ".", "كمّل على نفس نوع الحلقات اللي بيجيب مشتركين.", "أرقام القنوات");
+    },
+    /* ٥) آخر فيديو شغال أحسن من اللي قبله */
+    function rRecentStrong(f, now) {
+      var p = platform(f.stats, "youtube");
+      if (!p || !p.items) return null;
+      var it = newestDatedItem(p);
+      if (!it) return null;
+      var d = daysOld(toTime(it.date), now);
+      if (d > 3) return null;
+      var v = itemViews(it);
+      if (v === null) return null;
+      var rest = [];
+      for (var i = 0; i < p.items.length && rest.length < 5; i++) {
+        if (p.items[i] === it) continue;
+        var iv = itemViews(p.items[i]);
+        if (iv !== null) rest.push(iv);
+      }
+      var med = median(rest);
+      if (med === null || v <= med) return null;
+      return mk("recent-video-strong", "working", 12,
+        "آخر فيديو «" + it.title + "» شغال كويس",
+        v + " مشاهدة — أعلى من وسيط اللي قبله (" + med + ").",
+        "رد على التعليقات وثبّت أحسن واحد عشان يكمّل انتشار.", "أرقام القنوات");
+    },
+    /* ٦) النشر شغال على أكتر من منصة */
+    function rMultiPlatform(f, now) {
+      if (!f.stats || !f.stats.platforms) return null;
+      var active = [];
+      for (var i = 0; i < f.stats.platforms.length; i++) {
+        var it = newestDatedItem(f.stats.platforms[i]);
+        if (it && daysOld(toTime(it.date), now) <= 7) active.push(f.stats.platforms[i].name);
+      }
+      if (active.length < 3) return null;
+      return mk("multi-platform", "working", 8,
+        "النشر شغال على " + active.length + " منصات",
+        "فيه محتوى جديد الأسبوع ده على: " + active.join("، ") + ".",
+        "حافظ على الإيقاع ده.", "أرقام القنوات");
+    },
+    /* ٧) منصة ساكتة من فترة (بس اللي ليها عناصر مؤرخة — المجهول مابيتفسّرش غلط) */
+    function rPlatformSilent(f, now) {
+      if (!f.stats || !f.stats.platforms) return null;
+      var out = [];
+      for (var i = 0; i < f.stats.platforms.length; i++) {
+        var p = f.stats.platforms[i];
+        var it = newestDatedItem(p);
+        if (!it) continue;
+        var d = daysOld(toTime(it.date), now);
+        if (d < 14) continue;
+        out.push(mk("silent-" + p.id, "watch", 15 + Math.min(d, 20),
+          p.name + " ساكتة " + agoDays(d),
+          "آخر محتوى عليها «" + it.title + "» " + agoDays(d) + ".",
+          "قرر: ترجع تنشر عليها ولا تسيبها وتركّز على اللي بيشتغل.", "أرقام القنوات"));
+        if (out.length >= 3) break;
+      }
+      return out.length ? out : null;
+    },
+    /* ٨) شاشة المكتب بياناتها قديمة */
+    function rFeedStale(f, now) {
+      if (!f.screen) return null;
+      var t = toTime(f.screen.updated);
+      if (t === null) return null;
+      var h = hoursOld(t, now);
+      if (h < 6) return null;
+      return mk("screen-stale", "watch", 20,
+        "شاشة المكتب مش بتحدّث",
+        "آخر تحديث للشاشة " + agoHours(h) + " — قرارات الفريق مبنية على بيانات قديمة.",
+        "شوف ليه التحديث واقف.", "شاشة المكتب");
+    },
+    /* ٩) مقارنة المنصات: أنهي منصة أقوى الأسبوع ده (بالمنشورات المؤرخة ومشاهداتها) */
+    function rPlatformCompare(f, now) {
+      if (!f.stats || !f.stats.platforms) return null;
+      var rows = [];
+      for (var i = 0; i < f.stats.platforms.length; i++) {
+        var p = f.stats.platforms[i];
+        var views = 0, posts = 0;
+        for (var j = 0; j < (p.items || []).length; j++) {
+          var t = toTime(p.items[j].date);
+          if (t === null || daysOld(t, now) > 7) continue;
+          var v = itemViews(p.items[j]);
+          if (v === null) continue;
+          views += v; posts++;
+        }
+        if (posts > 0) rows.push({ name: p.name, views: views, posts: posts });
+      }
+      if (rows.length < 2) return null;
+      rows.sort(function (a, b) { return b.views - a.views; });
+      var top = rows[0], rest = rows.slice(1).map(function (r) { return r.name + " (" + r.views + ")"; }).join("، ");
+      return mk("platform-compare", "working", 14,
+        "أقوى منصة الأسبوع ده: " + top.name,
+        top.views + " مشاهدة على " + top.posts + " منشور آخر ٧ أيام. بعدها: " + rest + ".",
+        "اللي بيشتغل على " + top.name + " اديّه الأولوية في النشر.", "أرقام القنوات");
+    },
+    /* ١٠) أحسن وقت للنشر (من تواريخ ومشاهدات فيديوهات يوتيوب نفسها) */
+    function rBestTime(f, now) {
+      var p = platform(f.stats, "youtube");
+      if (!p || !p.items) return null;
+      var BUCKETS = [["الصبح (٦-١٢)", 6, 12], ["الضهر (١٢-٦)", 12, 18], ["بالليل (٦-١٢)", 18, 24], ["آخر الليل", 0, 6]];
+      var views = [[], [], [], []];
+      var fmt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Dubai", hour: "numeric", hour12: false });
+      for (var i = 0; i < p.items.length; i++) {
+        var t = toTime(p.items[i].date);
+        if (t === null) continue;
+        var v = itemViews(p.items[i]);
+        if (v === null) continue;
+        var h = Number(fmt.format(new Date(t))) % 24;
+        for (var b = 0; b < BUCKETS.length; b++) {
+          if (h >= BUCKETS[b][1] && h < BUCKETS[b][2]) { views[b].push(v); break; }
+        }
+      }
+      var total = views[0].length + views[1].length + views[2].length + views[3].length;
+      if (total < 8) return null;
+      var meds = views.map(function (arr, i) { return { name: BUCKETS[i][0], med: median(arr), n: arr.length }; })
+        .filter(function (r) { return r.med !== null && r.n >= 2; });
+      if (meds.length < 2) return null;
+      meds.sort(function (a, b) { return b.med - a.med; });
+      var best = meds[0], worst = meds[meds.length - 1];
+      if (best.med < worst.med * 1.5) return null;
+      return mk("best-time", "decide", 25,
+        "النشر " + best.name + " بيجيب مشاهدات أعلى",
+        "وسيط المشاهدات " + best.med + " لما الفيديو ينزل " + best.name + " مقابل " + worst.med + " " + worst.name + " (من " + total + " فيديو).",
+        "خلي نشر الحلقات الجاية " + best.name + ".", "أرقام القنوات");
+    },
+    /* ١١) عمق شغل الفريق من تاريخ اللقطات (بيشتغل أول ما يجمع ٣ أيام) */
+    function rWorkerDepth(f, now) {
+      if (!f.history || !f.history.work || f.history.work.length < 48) return null;
+      var earliest = null;
+      for (var e = 0; e < f.history.work.length; e++) {
+        var et = toTime(f.history.work[e].t);
+        if (et !== null && (earliest === null || et < earliest)) earliest = et;
+      }
+      if (earliest === null) return null;
+      var span = now - earliest;
+      if (span < 3 * DAY) return null;
+      var run = {}, tot = {}, names = {}, gens = {};
+      for (var i = 0; i < f.history.work.length; i++) {
+        var snap = f.history.work[i];
+        for (var j = 0; j < (snap.staff || []).length; j++) {
+          var s = snap.staff[j];
+          tot[s.id] = (tot[s.id] || 0) + 1;
+          names[s.id] = s.name || s.id;
+          gens[s.id] = s.g;
+          if (s.state === "running") run[s.id] = (run[s.id] || 0) + 1;
+        }
+      }
+      var shares = [];
+      for (var id in tot) {
+        if (tot[id] < 24) continue;
+        shares.push({ id: id, name: names[id], share: (run[id] || 0) / tot[id] });
+      }
+      if (shares.length < 3) return null;
+      shares.sort(function (a, b) { return b.share - a.share; });
+      var busiest = shares[0], quietest = shares[shares.length - 1];
+      if (busiest.share <= quietest.share) return null;
+      var days = Math.round(span / DAY);
+      return mk("worker-depth", "watch", 18,
+        "شغل الفريق على " + days + " أيام: " + busiest.name + " الأنشط و" + quietest.name + " الأهدى",
+        busiest.name + " " + (gens[busiest.id] === "f" ? "ظهرت شغّالة" : "ظهر شغّال") + " في " + Math.round(busiest.share * 100) + "% من اللقطات، و" + quietest.name + " في " + Math.round(quietest.share * 100) + "% بس.",
+        "لو " + quietest.name + " " + (gens[quietest.id] === "f" ? "شغلها" : "شغله") + " متراكم، وزّع " + (gens[quietest.id] === "f" ? "منها" : "منه") + " على غيرها.", "شاشة المكتب");
+    },
+    /* ١٢) مصدر بيانات مش واصل */
+    function rSourceMissing(f) {
+      var out = [];
+      if (!f.screen) out.push(mk("src-screen-missing", "watch", 5,
+        "بيانات شاشة المكتب مش واصلة",
+        "مكوك ماقدرش يقرأ feed بتاع الشغل المرة دي.",
+        "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
+      if (!f.stats) out.push(mk("src-stats-missing", "watch", 5,
+        "أرقام القنوات مش واصلة",
+        "مكوك ماقدرش يقرأ ملف أرقام القنوات المرة دي.",
+        "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
+      return out.length ? out : null;
+    }
+  ];
+
+  /* ---------- المحرك ---------- */
+  function analyze(feeds, nowDate) {
+    var now = nowDate ? nowDate.getTime() : Date.now();
+    var f = { screen: feeds && feeds.screen ? feeds.screen : null, stats: feeds && feeds.stats ? feeds.stats : null, history: feeds && feeds.history ? feeds.history : null };
+    var items = [];
+    for (var i = 0; i < RULES.length; i++) {
+      var r;
+      try { r = RULES[i](f, now); } catch (e) { r = null; }
+      if (!r) continue;
+      if (r.length) { for (var j = 0; j < r.length; j++) items.push(r[j]); }
+      else items.push(r);
+    }
+    items.sort(function (a, b) { return b.priority - a.priority; });
+    return {
+      asOf: new Date(now).toISOString(),
+      sources: {
+        screen: f.screen ? (f.screen.updated || null) : null,
+        stats: f.stats ? (f.stats.updated_at || null) : null
+      },
+      items: items
+    };
+  }
+
+  /* فرق دفعتين: قرارات جديدة / اتصعّدت / اتقفلت — عشان التقرير الساعي مايكرّرش نفس الكلام */
+  function diff(prev, next) {
+    var p = {}, n = {}, k;
+    var out = { "new": [], escalated: [], resolved: [] };
+    if (prev && prev.items) for (var i = 0; i < prev.items.length; i++) p[prev.items[i].key] = prev.items[i];
+    if (next && next.items) for (var j = 0; j < next.items.length; j++) n[next.items[j].key] = next.items[j];
+    for (k in n) {
+      if (!p[k]) out["new"].push(n[k]);
+      else if (n[k].priority - p[k].priority >= 10) out.escalated.push(n[k]);
+    }
+    for (k in p) if (!n[k]) out.resolved.push(p[k]);
+    return out;
+  }
+
+  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, VERSION: 17 };
+});

@@ -110,6 +110,21 @@
   .scn { animation: slideIn .4s ease both; }
   @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
   .tot b { display: block; }
+
+  /* ---------- القرارات ---------- */
+  .dc-group { margin: 12px 0 2px; font-size: 15px; }
+  .dc-group small { color: var(--muted); font-weight: normal; font-size: 12px; }
+  .dc-card { background: #1b1b22; border: 1px solid var(--line); border-inline-start: 4px solid var(--orange); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .dc-card.working { border-inline-start-color: #2e9e63; }
+  .dc-card.watch { border-inline-start-color: #c9932b; }
+  .dc-title { font-size: 15px; font-weight: bold; }
+  .dc-why { font-size: 13px; color: var(--muted); margin: 3px 0; }
+  .dc-action { font-size: 14px; margin: 3px 0; }
+  .dc-src { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-top: 5px; }
+  .dc-empty { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  @keyframes dcPulse { 0%,100% { box-shadow: 0 0 0 rgba(244,81,30,0); } 50% { box-shadow: 0 0 16px rgba(244,81,30,.55); } }
+  .dc-card.fresh { animation: dcPulse 1.6s ease-in-out 2; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .chip { opacity: 1 !important; }
@@ -342,6 +357,7 @@
     <button type="button" data-step="3"><b>٣</b>الخطة</button>
     <button type="button" data-step="4"><b>٤</b>ليه وماذا لو</button>
     <button type="button" data-step="5"><b>٥</b>قناتك</button>
+    <button type="button" data-step="6"><b>٦</b>القرارات</button>
   </div>
 
   <div class="livebar" id="livebar">
@@ -505,9 +521,22 @@
     </div>
   </div>
 
+  <!-- خطوة ٦: القرارات -->
+  <div class="card step hidden" id="step-6">
+    <h2><span>٠٦</span> القرارات</h2>
+    <p class="hint">مكوك بيقرأ شغل الفريق وأرقام القنوات ويطلعلك قرارات واضحة: إيه اللي عايز قرار دلوقتي، إيه اللي بيشتغل، وإيه اللي محتاج عين. كل قرار وراه نفس الأرقام اللي طلعته. النتيجة بتتحسب كل ساعة من أحدث بيانات، وآخر نتيجة بتفضل محفوظة على جهازك حتى أوفلاين. مفيش حاجة بتطلع برّه جهازك غير قراءة الأرقام العامة بتاعتك.</p>
+    <div id="dcStatus" class="hint"></div>
+    <div id="dcOut"></div>
+    <div class="navrow" style="margin-top:12px;">
+      <button class="back" type="button" data-go="5">→ السابق</button>
+      <span class="spacer"></span>
+      <button class="add" id="dcRefresh" type="button" style="margin-top:0;">🔄 حدّث القرارات</button>
+    </div>
+  </div>
+
   <footer>
     مكوك بيشو — محرك الحل HiGHS مفتوح المصدر (رخصة MIT). الصفحة دي بتشتغل من غير إنترنت خالص، وكل بياناتك على جهازك بس.
-    <span id="verTag">النسخة 16</span>
+    <span id="verTag">النسخة 17</span>
   </footer>
 </div>
 
@@ -516,6 +545,7 @@
 <script src="highs-engine.js"></script>
 <script>window.HighsFactory = module.exports; module = undefined; exports = undefined;</script>
 <script src="model.js"></script>
+<script src="decisions.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
