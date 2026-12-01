@@ -2482,22 +2482,29 @@
         return out;
       }).catch(function () { return []; });
     }
-    function histMonths() {
-      var now = new Date();
-      var prev = new Date(now.getTime() - 32 * 86400000);
-      return [now.toISOString().slice(0, 7), prev.toISOString().slice(0, 7)];
+    /* فهرس اللقطات الموجودة فعلًا — منغيرش ولا طلب 404 */
+    function fetchHistIndex() {
+      return fetch("history/index.json", { cache: "no-store" }).then(function (r) {
+        if (!r.ok) return [];
+        return r.json();
+      }).then(function (j) {
+        return (j && j.files || []).filter(function (f) { return /^work-.*\.jsonl$/.test(f); });
+      }).catch(function () { return []; });
     }
     function load() {
       if (location.protocol === "file:") { stEl.textContent = "القرارات بتحتاج تفتح من الرابط عشان تقرأ الأرقام — آخر نتيجة محفوظة ظاهرة تحت."; return Promise.resolve(); }
-      var months = histMonths();
-      return Promise.all([
-        fetchFeed(FEEDS[0][1]), fetchFeed(FEEDS[1][1]),
-        fetchHist("history/work-" + months[0] + ".jsonl"), fetchHist("history/work-" + months[1] + ".jsonl")
-      ]).then(function (res) {
+      return Promise.all([fetchFeed(FEEDS[0][1]), fetchFeed(FEEDS[1][1]), fetchHistIndex()]).then(function (res0) {
+        var files = res0[2];
+        return Promise.all([Promise.resolve(res0[0]), Promise.resolve(res0[1])].concat(
+          files.map(function (f) { return fetchHist("history/" + f); })
+        )).then(function (res) {
         if (!res[0] && !res[1]) { stEl.textContent = "مفيش نت دلوقتي — دي آخر نتيجة محفوظة على جهازك."; return; }
-        var batch = MakkookDecisions.analyze({ screen: res[0], stats: res[1], history: { work: res[2].concat(res[3]) } }, new Date());
+        var work = [];
+        for (var hi = 2; hi < res.length; hi++) work = work.concat(res[hi]);
+        var batch = MakkookDecisions.analyze({ screen: res[0], stats: res[1], history: { work: work } }, new Date());
         try { localStorage.setItem(STORE, JSON.stringify(batch)); } catch (e) {}
         render(batch, false);
+        });
       });
     }
 
