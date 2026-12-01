@@ -383,7 +383,7 @@
   function showStep(n) {
     if (n !== currentStep) sfxStep();
     currentStep = n;
-    [1, 2, 3, 4, 5].forEach(function (i) {
+    [1, 2, 3, 4, 5, 6].forEach(function (i) {
       document.getElementById("step-" + i).classList.toggle("hidden", i !== n);
     });
     document.querySelectorAll("#stepper button").forEach(function (b) {
@@ -945,6 +945,9 @@
   document.querySelectorAll("#stepper button").forEach(function (b) {
     b.addEventListener("click", function () { showStep(Number(b.dataset.step)); });
   });
+
+  /* رابط مباشر لشاشة القرارات: #decisions */
+  if (location.hash === "#decisions") showStep(6);
 
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
     var hadController = !!navigator.serviceWorker.controller;
@@ -2379,3 +2382,131 @@
   })();
 
 })();
+
+
+  // ---------- القرارات: مكوك بيقرأ شغل الفريق وأرقام القنوات ويطلع قرارات ----------
+  (function () {
+    var outEl = document.getElementById("dcOut");
+    if (!outEl || typeof MakkookDecisions === "undefined") return;
+    var stEl = document.getElementById("dcStatus");
+    var STORE = "mk_decisions_v1";
+    /* نفس الدومين (GitHub Pages): قراءة أرقام عامة بس، مفيش مفاتيح ومفيش إرسال */
+    var FEEDS = [
+      ["screen", "/work-screen/feed.json"],
+      ["stats", "/mohandes-stats/data.json"]
+    ];
+    var GROUPS = [
+      ["decide", "🔴 عايز قرار دلوقتي", ""],
+      ["working", "🟢 اللي بيشتغل", ""],
+      ["watch", "🟡 محتاج عين", ""]
+    ];
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+    function fmtWhen(iso) {
+      var t = Date.parse(iso || "");
+      if (isNaN(t)) return "وقت مش معروف";
+      try {
+        return new Date(t).toLocaleString("ar-EG", { weekday: "long", hour: "numeric", minute: "2-digit" });
+      } catch (e) { return new Date(t).toLocaleString(); }
+    }
+    function ageOf(iso) {
+      var t = Date.parse(iso || "");
+      if (isNaN(t)) return "مش معروف";
+      var mins = Math.max(0, Math.floor((Date.now() - t) / 60000));
+      if (mins < 1) return "دلوقتي حالًا";
+      if (mins < 60) {
+        if (mins === 1) return "من دقيقة";
+        if (mins === 2) return "من دقيقتين";
+        if (mins <= 10) return "من " + mins + " دقايق";
+        return "من " + mins + " دقيقة";
+      }
+      var h = Math.floor(mins / 60);
+      if (h < 24) {
+        if (h === 1) return "من ساعة";
+        if (h === 2) return "من ساعتين";
+        if (h <= 10) return "من " + h + " ساعات";
+        return "من " + h + " ساعة";
+      }
+      var d = Math.floor(h / 24);
+      if (d === 1) return "من يوم";
+      if (d === 2) return "من يومين";
+      if (d <= 10) return "من " + d + " أيام";
+      return "من " + d + " يوم";
+    }
+
+    function render(batch, fromCache) {
+      var html = "";
+      var fresh = !fromCache;
+      for (var g = 0; g < GROUPS.length; g++) {
+        var gid = GROUPS[g][0];
+        var list = batch.items.filter(function (i) { return i.group === gid; });
+        html += '<div class="dc-group">' + GROUPS[g][1] + ' <small>(' + list.length + ")</small></div>";
+        if (!list.length) { html += '<div class="dc-empty">مفيش حاجة هنا دلوقتي ✓</div>'; continue; }
+        for (var i = 0; i < list.length; i++) {
+          var it = list[i];
+          html += '<div class="dc-card ' + gid + (fresh && i === 0 && g === 0 ? " fresh" : "") + '">'
+            + '<div class="dc-title">' + esc(it.title) + "</div>"
+            + '<div class="dc-why">ليه: ' + esc(it.why) + "</div>"
+            + '<div class="dc-action">الخطوة: ' + esc(it.action) + "</div>"
+            + '<span class="dc-src">' + esc(it.source) + "</span></div>";
+        }
+      }
+      outEl.innerHTML = html;
+      var srcBits = [];
+      srcBits.push(batch.sources.screen ? "شاشة المكتب (" + ageOf(batch.sources.screen) + ")" : "شاشة المكتب (مش واصلة)");
+      srcBits.push(batch.sources.stats ? "أرقام القنوات (" + ageOf(batch.sources.stats) + ")" : "أرقام القنوات (مش واصلة)");
+      stEl.textContent = (fromCache ? "آخر نتيجة محفوظة على جهازك — اتحسبت " + fmtWhen(batch.asOf) : "اتحسبت " + fmtWhen(batch.asOf)) + " من: " + srcBits.join(" + ");
+    }
+
+    function fetchFeed(url) {
+      return fetch(url, { cache: "no-store" }).then(function (r) {
+        if (!r.ok) throw new Error("http " + r.status);
+        return r.json();
+      }).catch(function () { return null; });
+    }
+    /* تاريخ اللقطات (بيتجمع ساعة بساعة في الريبو) — لو لسه مفيش، بيقرأ فاضي عادي */
+    function fetchHist(name) {
+      return fetch(name, { cache: "no-store" }).then(function (r) {
+        if (!r.ok) return "";
+        return r.text();
+      }).then(function (txt) {
+        var out = [];
+        String(txt || "").split("\n").forEach(function (l) {
+          if (!l.trim()) return;
+          try { out.push(JSON.parse(l)); } catch (e) {}
+        });
+        return out;
+      }).catch(function () { return []; });
+    }
+    function histMonths() {
+      var now = new Date();
+      var prev = new Date(now.getTime() - 32 * 86400000);
+      return [now.toISOString().slice(0, 7), prev.toISOString().slice(0, 7)];
+    }
+    function load() {
+      if (location.protocol === "file:") { stEl.textContent = "القرارات بتحتاج تفتح من الرابط عشان تقرأ الأرقام — آخر نتيجة محفوظة ظاهرة تحت."; return Promise.resolve(); }
+      var months = histMonths();
+      return Promise.all([
+        fetchFeed(FEEDS[0][1]), fetchFeed(FEEDS[1][1]),
+        fetchHist("history/work-" + months[0] + ".jsonl"), fetchHist("history/work-" + months[1] + ".jsonl")
+      ]).then(function (res) {
+        if (!res[0] && !res[1]) { stEl.textContent = "مفيش نت دلوقتي — دي آخر نتيجة محفوظة على جهازك."; return; }
+        var batch = MakkookDecisions.analyze({ screen: res[0], stats: res[1], history: { work: res[2].concat(res[3]) } }, new Date());
+        try { localStorage.setItem(STORE, JSON.stringify(batch)); } catch (e) {}
+        render(batch, false);
+      });
+    }
+
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) {}
+    if (cached && cached.items) render(cached, true);
+    else stEl.textContent = "بيقرأ آخر أرقام…";
+    load();
+    var ref = document.getElementById("dcRefresh");
+    if (ref) ref.addEventListener("click", function () { load(); });
+    setInterval(function () { if (!document.hidden) load(); }, 15 * 60000);
+  })();
