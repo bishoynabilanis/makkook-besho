@@ -1,8 +1,11 @@
 {
-  "asOf": "2026-12-01T10:05:17.744Z",
+  "asOf": "2026-12-01T11:05:18.106Z",
   "sources": {
-    "screen": "2026-12-01T10:03:04Z",
-    "stats": "2026-12-01T09:47:17.262Z"
+    "screen": "2026-12-01T10:46:44Z",
+    "stats": "2026-12-01T10:47:16.125Z",
+    "tr": "2026-12-01T08:56:58+00:00",
+    "jessica": "2026-12-01",
+    "github": "2026-12-01T11:05:18.106Z"
   },
   "items": [
     {
@@ -15,11 +18,20 @@
       "source": "شاشة المكتب"
     },
     {
+      "key": "pr-waiting",
+      "group": "decide",
+      "priority": 45,
+      "title": "3 برّه مفتوحة مستنية من يومين أو أكتر",
+      "why": "أقدمهم: «Idea 68: props that tell the story (not for merge until reviewed)» في work-screen، «Work/round» في work-screen، «Work/demo» في work-screen.",
+      "action": "راجعهم وادمج أو اقفل — الشغل المعلّق بيتراكم.",
+      "source": "جيتهاب"
+    },
+    {
       "key": "tr-push",
       "group": "watch",
       "priority": 30,
       "title": "تريند رادار محتاجة دفعة نشر",
-      "why": "القناة عندها 6 مشترك و477 مشاهدة لآخر ١٥ فيديو — لسه في البداية.",
+      "why": "القناة عندها 6 مشترك و520 مشاهدة لآخر ١٥ فيديو — لسه في البداية.",
       "action": "ثبّت نشر حلقة كل يومين على الأقل عشان الخوارزمية تلقطها.",
       "source": "أرقام القنوات"
     },
@@ -51,6 +63,15 @@
       "source": "أرقام القنوات"
     },
     {
+      "key": "pr-merged",
+      "group": "working",
+      "priority": 12,
+      "title": "الشغل التقني بيتسلّم: 58 برّه اتدمجت الأسبوع ده",
+      "why": "في آخر ٧ أيام اتقفلت واتدمجت 58 طلبات سحب على المستودعات.",
+      "action": "الإيقاع كويس — كمّل على نفس النظام.",
+      "source": "جيتهاب"
+    },
+    {
       "key": "multi-platform",
       "group": "working",
       "priority": 8,
@@ -62,7 +83,26 @@
   ],
   "workers": null,
   "changes": {
-    "new": [],
+    "new": [
+      {
+        "key": "pr-waiting",
+        "group": "decide",
+        "priority": 45,
+        "title": "3 برّه مفتوحة مستنية من يومين أو أكتر",
+        "why": "أقدمهم: «Idea 68: props that tell the story (not for merge until reviewed)» في work-screen، «Work/round» في work-screen، «Work/demo» في work-screen.",
+        "action": "راجعهم وادمج أو اقفل — الشغل المعلّق بيتراكم.",
+        "source": "جيتهاب"
+      },
+      {
+        "key": "pr-merged",
+        "group": "working",
+        "priority": 12,
+        "title": "الشغل التقني بيتسلّم: 58 برّه اتدمجت الأسبوع ده",
+        "why": "في آخر ٧ أيام اتقفلت واتدمجت 58 طلبات سحب على المستودعات.",
+        "action": "الإيقاع كويس — كمّل على نفس النظام.",
+        "source": "جيتهاب"
+      }
+    ],
     "escalated": [],
     "resolved": []
   }
