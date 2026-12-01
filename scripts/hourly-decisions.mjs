@@ -59,6 +59,6 @@ const changes = prev && Array.isArray(prev.items)
   ? D.diff(prev, batch)
   : { new: batch.items, escalated: [], resolved: [] };
 
-const out = { asOf: batch.asOf, sources: batch.sources, items: batch.items, changes };
+const out = { asOf: batch.asOf, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes };
 writeFileSync(new URL("../decisions.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
 console.log(`batch ${out.asOf}: ${out.items.length} decisions, ${changes.new.length} new, ${changes.escalated.length} escalated, ${changes.resolved.length} resolved`);
