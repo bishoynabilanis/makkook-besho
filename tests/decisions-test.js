@@ -183,6 +183,25 @@ check("واقف ٤ لقطات متواصلة → worker-stuck-b في «عايز 
 var stuckShort = histFx(3, function (id, h) { if (id === "b" && h <= 1) return "blocked"; return id === "d" ? "waiting" : "running"; });
 check("واقف لقطتين بس → مفيش worker-stuck", !has(batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckShort, stats: [] } }), "worker-stuck-b"));
 
+/* مسار الشورتس: سجل النشر بيكتم إنذار الوقوف الكاذب */
+function histShorts() {
+  var out = [];
+  for (var h = 72; h >= 0; h--) {
+    out.push({ t: isoHoursAgo(h), staff: [
+      { id: "v1", name: "ريان", state: h <= 3 ? "blocked" : "running", g: "m" },
+      { id: "c2", name: "يوسف", state: "running", g: "m" } ] });
+  }
+  return out;
+}
+var bLaneFresh = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(2) });
+check("مسار الشورتس + نشر من ساعتين → مفيش worker-stuck-v1 (إنذار كاذب)", !has(bLaneFresh, "worker-stuck-v1"));
+var bLaneStale = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(30) });
+check("مسار الشورتس + آخر نشر من ٣٠ ساعة → worker-stuck-v1 بيطلع", has(bLaneStale, "worker-stuck-v1"));
+var bLaneNone = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] } });
+check("مسار الشورتس من غير سجل نشر خالص → worker-stuck-v1 بيطلع", has(bLaneNone, "worker-stuck-v1"));
+var bLaneOther = batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckHist, stats: [] }, tr: trFx(2) });
+check("نشر جديد لكن العضو مش على مسار الشورتس → worker-stuck-b بيطلع", has(bLaneOther, "worker-stuck-b"));
+
 /* عضو شغله خفيف على ٣ أيام */
 check("نادر (مش شغّال خالص على ٣ أيام) → worker-idle-d", has(bStuck, "worker-idle-d") && grp(bStuck, "worker-idle-d") === "watch");
 var allBusy = histFx(3, function () { return "running"; });
