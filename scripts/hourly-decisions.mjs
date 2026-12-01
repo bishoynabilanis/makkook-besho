@@ -115,10 +115,11 @@ const batch = D.analyze({ screen, stats, history, tr, jessica, github,
 
 let prev = null;
 try { prev = JSON.parse(readFileSync(new URL("../decisions.json", import.meta.url), "utf8")); } catch (e) {}
-const changes = prev && Array.isArray(prev.items)
+const diffed = prev && Array.isArray(prev.items)
   ? D.diff(prev, batch)
   : { new: batch.items, escalated: [], resolved: [] };
+const mem = D.rememberResolved(prev, diffed, now);
 
-const out = { asOf: batch.asOf, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes };
+const out = { asOf: batch.asOf, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes: mem.changes, resolvedLog: mem.resolvedLog };
 writeFileSync(new URL("../decisions.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
-console.log(`batch ${out.asOf}: ${out.items.length} decisions, ${changes.new.length} new, ${changes.escalated.length} escalated, ${changes.resolved.length} resolved`);
+console.log(`batch ${out.asOf}: ${out.items.length} decisions, ${mem.changes.new.length} new, ${mem.changes.escalated.length} escalated, ${mem.changes.resolved.length} resolved`);

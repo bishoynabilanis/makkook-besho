@@ -266,6 +266,22 @@ var bNoExpect = batch({ screen: screenFx(), stats: statsFx() });
 check("من غير expect → مفيش src للمصادر الجديدة (المتصفح والفيدكشرز القديمة)", !has(bNoExpect, "src-tr-missing") && !has(bNoExpect, "src-jessica-missing") && !has(bNoExpect, "src-github-missing"));
 check("sources بتحمل تواريخ المصادر الجديدة", (function () { var b = batch({ screen: screenFx(), stats: statsFx(), tr: trFx(10), jessica: jessicaFx(2), github: ghFx([], 0) }); return b.sources.tr === trFx(10).latest && b.sources.jessica === jessicaFx(2).lastmod && b.sources.github === NOW.toISOString(); })());
 
+/* ====== ذاكرة القفلة (rememberResolved) ====== */
+var it56 = { key: "pr-merged", title: "الشغل التقني بيتسلّم: 56 برّه اتدمجت الأسبوع ده" };
+var it57 = { key: "pr-merged", title: "الشغل التقني بيتسلّم: 57 برّه اتدمجت الأسبوع ده" };
+var prevLog = { items: [], resolvedLog: [{ sig: D.sigOf(it56), resolvedAt: isoDaysAgo(2) }] };
+var mem1 = D.rememberResolved(prevLog, { "new": [it56], escalated: [], resolved: [] }, NOW);
+check("بند اتقفل من يومين ميرجعش «جديد» بنفس الرقم", mem1.changes["new"].length === 0);
+var mem2 = D.rememberResolved(prevLog, { "new": [it57], escalated: [], resolved: [] }, NOW);
+check("نفس البند برقم مختلف يتعلن من جديد", mem2.changes["new"].length === 1);
+var prevOld = { items: [], resolvedLog: [{ sig: D.sigOf(it56), resolvedAt: isoDaysAgo(8) }] };
+var mem3 = D.rememberResolved(prevOld, { "new": [it56], escalated: [], resolved: [] }, NOW);
+check("قفلة أقدم من ٧ أيام بتتنسي → يتعلن تاني", mem3.changes["new"].length === 1);
+var mem4 = D.rememberResolved({ items: [it56] }, { "new": [], escalated: [], resolved: [it56] }, NOW);
+check("البند اللي اتقفل دلوقتي بيتسجّل في resolvedLog", mem4.resolvedLog.some(function (e) { return e.sig === D.sigOf(it56) && e.resolvedAt === NOW.toISOString(); }));
+var mem5 = D.rememberResolved(prevLog, { "new": [], escalated: [], resolved: [] }, NOW);
+check("resolvedLog بتتورّث بين الدفعات", mem5.resolvedLog.length === 1 && mem5.resolvedLog[0].sig === D.sigOf(it56));
+
 console.log("----");
 if (fails) { console.log(fails + " of " + n + " FAILED"); process.exit(1); }
 console.log(n + " checks PASS");

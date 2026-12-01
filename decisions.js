@@ -531,5 +531,34 @@
     return out;
   }
 
-  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 19 };
+  /* توقيع البند: المفتاح + أول رقم في العنوان (لو مفيش رقم، العنوان كله) */
+  function sigOf(it) {
+    var t = String((it && it.title) || "");
+    var m = t.match(/\d+/);
+    return String((it && it.key) || "") + "|" + (m ? m[0] : t);
+  }
+
+  /* ذاكرة القفلة: بند اتقفل ميرجعش «جديد» خلال ٧ أيام طالما نفس البند ونفس الرقم.
+     لو الرقم اتغير أو البند اتغير يتعلن من جديد عادي. */
+  function rememberResolved(prev, changes, now) {
+    var WEEK = 7 * 86400000, log = {}, sig;
+    now = new Date(now).getTime();
+    if (prev && Array.isArray(prev.resolvedLog)) {
+      for (var i = 0; i < prev.resolvedLog.length; i++) {
+        var e = prev.resolvedLog[i];
+        if (e && e.sig && now - Date.parse(e.resolvedAt) < WEEK) log[e.sig] = e.resolvedAt;
+      }
+    }
+    if (changes && Array.isArray(changes.resolved)) {
+      for (var j = 0; j < changes.resolved.length; j++) log[sigOf(changes.resolved[j])] = new Date(now).toISOString();
+    }
+    if (changes && Array.isArray(changes["new"])) {
+      changes["new"] = changes["new"].filter(function (it) { return !log[sigOf(it)]; });
+    }
+    var resolvedLog = [];
+    for (sig in log) resolvedLog.push({ sig: sig, resolvedAt: log[sig] });
+    return { changes: changes, resolvedLog: resolvedLog };
+  }
+
+  return { analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 20 };
 });
