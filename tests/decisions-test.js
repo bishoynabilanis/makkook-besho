@@ -158,6 +158,55 @@ for (var hh = 0; hh < 80; hh++) {
 var bHist = batch({ screen: screenFx(), stats: statsFx(), history: { work: hist, stats: [] } });
 check("٧٢ لقطة على ٣ أيام → عمق الفريق بيطلع بالأسماء", (function () { for (var i = 0; i < bHist.items.length; i++) if (bHist.items[i].key === "worker-depth") return bHist.items[i].title.indexOf("يوسف") !== -1 && bHist.items[i].title.indexOf("ليلى") !== -1; return false; })());
 
+/* ====== عمق الفريق (النسخة ١٨) ====== */
+function histFx(days, pattern) {
+  /* لقطة كل ساعة: pattern(state, hourIndex) بتديني حالة كل عضو */
+  var out = [];
+  for (var h = days * 24; h >= 0; h--) {
+    out.push({ t: isoHoursAgo(h), staff: [
+      { id: "a", name: "سلمى", state: pattern("a", h), g: "f" },
+      { id: "b", name: "يوسف", state: pattern("b", h), g: "m" },
+      { id: "c", name: "ليلى", state: pattern("c", h), g: "f" },
+      { id: "d", name: "نادر", state: pattern("d", h), g: "m" } ] });
+  }
+  return out;
+}
+var ws1 = D.workerStats(histFx(3, function (id) { return id === "d" ? "waiting" : "running"; }), NOW.getTime());
+check("workerStats بيجمع ٤ أعضاء ونسب التشغيل صح", ws1.workers.length === 4 && Math.round(ws1.workers[0].runShare * 100) === 100);
+var wsNull = D.workerStats([], NOW.getTime());
+check("workerStats([]) بترجع null من غير ما تقع", wsNull === null);
+
+/* عضو واقف ٤ لقطات متواصلة في الآخر */
+var stuckHist = histFx(3, function (id, h) { if (id === "b" && h <= 3) return "blocked"; return id === "d" ? "waiting" : "running"; });
+var bStuck = batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckHist, stats: [] } });
+check("واقف ٤ لقطات متواصلة → worker-stuck-b في «عايز قرار»", has(bStuck, "worker-stuck-b") && grp(bStuck, "worker-stuck-b") === "decide");
+var stuckShort = histFx(3, function (id, h) { if (id === "b" && h <= 1) return "blocked"; return id === "d" ? "waiting" : "running"; });
+check("واقف لقطتين بس → مفيش worker-stuck", !has(batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckShort, stats: [] } }), "worker-stuck-b"));
+
+/* عضو شغله خفيف على ٣ أيام */
+check("نادر (مش شغّال خالص على ٣ أيام) → worker-idle-d", has(bStuck, "worker-idle-d") && grp(bStuck, "worker-idle-d") === "watch");
+var allBusy = histFx(3, function () { return "running"; });
+var bBusy = batch({ screen: screenFx(), stats: statsFx(), history: { work: allBusy, stats: [] } });
+check("الكل شغّال → مفيش worker-idle", !has(bBusy, "worker-idle-d"));
+var shortHist = histFx(1, function (id) { return id === "d" ? "waiting" : "running"; });
+check("يوم واحد بس → مفيش أحكام عمق (لا idle ولا load)", !has(batch({ screen: screenFx(), stats: statsFx(), history: { work: shortHist, stats: [] } }), "worker-idle-d") && !has(batch({ screen: screenFx(), stats: statsFx(), history: { work: shortHist, stats: [] } }), "worker-load"));
+
+/* واحد شايل الحمل: سلمى شغّالة دايمًا، الباقي أقل من النص */
+var loadHist = histFx(3, function (id, h) { if (id === "a") return "running"; return h % 4 === 0 ? "running" : "waiting"; });
+var bLoad = batch({ screen: screenFx(), stats: statsFx(), history: { work: loadHist, stats: [] } });
+check("سلمى ١٠٠٪ والباقي ~٢٥٪ → worker-load باسمها", (function () { for (var i = 0; i < bLoad.items.length; i++) if (bLoad.items[i].key === "worker-load") return bLoad.items[i].title.indexOf("سلمى") !== -1; return false; })());
+check("الكل نفس النسبة → مفيش worker-load", !has(bBusy, "worker-load"));
+
+/* الإنجاز: انتقالات شغّال ← خلّص آخر ٢٤ ساعة */
+var thruHist = histFx(3, function (id, h) { if (h % 2 === 0) return "running"; return "done"; });
+var bThru = batch({ screen: screenFx(), stats: statsFx(), history: { work: thruHist, stats: [] } });
+check("تبديل شغّال/خلّص كل ساعة → team-throughput بيطلع", has(bThru, "team-throughput") && grp(bThru, "team-throughput") === "working");
+check("مفيش انتقالات → مفيش team-throughput", !has(bBusy, "team-throughput"));
+var bNoHist = batch({ screen: screenFx(), stats: statsFx() });
+check("مفيش تاريخ خالص → قواعد العمق الأربعة ساكتة", !has(bNoHist, "team-throughput") && !has(bNoHist, "worker-load") && !has(bNoHist, "worker-stuck-b"));
+check("الدفعة فيها workers لما التاريخ يكفي", bThru.workers && bThru.workers.workers.length === 4);
+check("الدفعة من غير تاريخ workers فيها null", bNoHist.workers === null);
+
 /* ====== صياغة المدة ====== */
 check("agoDays: يوم/يومين/أيام", D.agoDays(1) === "من يوم" && D.agoDays(2) === "من يومين" && D.agoDays(5) === "من 5 أيام" && D.agoDays(12) === "من 12 يوم");
 
