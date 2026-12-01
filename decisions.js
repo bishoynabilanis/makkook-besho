@@ -1,4 +1,4 @@
-/* مكوك بيشو — مخ القرارات (النسخة ١٧)
+/* مكوك بيشو — مخ القرارات (النسخة ١٨)
    قواعد ثابتة وواضحة: نفس المدخلات بتطلع نفس القرارات كل مرة. مفيش ذكاء توليدي ولا تخمين.
    كل قرار بيطلع معاه «ليه» فيها نفس الأرقام اللي قرأها، عشان القرار يتثبت منه.
    بيشتغل في المتصفح (window.MakkookDecisions) وفي node (module.exports) — نفس الملف للاتنين. */
@@ -72,6 +72,50 @@
 
   function mk(key, group, priority, title, why, action, source) {
     return { key: key, group: group, priority: priority, title: title, why: why, action: action, source: source };
+  }
+
+  /* ---------- عمق شغل الفريق: تجميع لقطات التاريخ لكل عضو ----------
+     بيطلع لكل عضو: نسبة اللقطات اللي ظهر فيها شغّال، أطول سلسلة وقوف،
+     سلسلة الوقوف الحالية (آخر اللقطات)، ومرات الإنهاء (شغّال ← خلّص). */
+  function workerStats(work, now) {
+    if (!work || work.length < 2) return null;
+    var snaps = work.slice().sort(function (a, b) { return (toTime(a.t) || 0) - (toTime(b.t) || 0); });
+    var per = {}, order = [];
+    for (var i = 0; i < snaps.length; i++) {
+      var st = snaps[i].staff || [];
+      for (var j = 0; j < st.length; j++) {
+        var s = st[j];
+        if (!s || !s.id) continue;
+        var w = per[s.id];
+        if (!w) { w = per[s.id] = { id: s.id, name: s.name || s.id, g: s.g, snaps: 0, running: 0, completions: 0, blockedNow: 0, lastState: null, completions24: 0 }; order.push(s.id); }
+        w.snaps++;
+        if (s.name) w.name = s.name;
+        if (s.g) w.g = s.g;
+        if (s.state === "running") { w.running++; w.blockedNow = 0; }
+        else if (s.state === "blocked") { w.blockedNow++; }
+        else { w.blockedNow = 0; }
+        if (s.state === "done" && w.lastState === "running") {
+          w.completions++;
+          var st2 = toTime(snaps[i].t);
+          if (st2 !== null && now - st2 <= DAY) w.completions24++;
+        }
+        w.lastState = s.state;
+      }
+    }
+    var last = snaps[snaps.length - 1].staff || [];
+    var onTeam = {};
+    for (var k = 0; k < last.length; k++) if (last[k] && last[k].id) onTeam[last[k].id] = true;
+    var first = toTime(snaps[0].t), lastT = toTime(snaps[snaps.length - 1].t);
+    var spanH = (first !== null && lastT !== null) ? Math.max(1, Math.round((lastT - first) / HOUR)) : 0;
+    var out = [];
+    for (var m = 0; m < order.length; m++) {
+      var w2 = per[order[m]];
+      w2.runShare = w2.snaps ? w2.running / w2.snaps : 0;
+      w2.onTeam = !!onTeam[w2.id];
+      out.push(w2);
+    }
+    out.sort(function (a, b) { return b.runShare - a.runShare; });
+    return { workers: out, snapshots: snaps.length, spanHours: spanH };
   }
 
   /* ---------- القواعد ---------- */
@@ -290,7 +334,72 @@
         busiest.name + " " + (gens[busiest.id] === "f" ? "ظهرت شغّالة" : "ظهر شغّال") + " في " + Math.round(busiest.share * 100) + "% من اللقطات، و" + quietest.name + " في " + Math.round(quietest.share * 100) + "% بس.",
         "لو " + quietest.name + " " + (gens[quietest.id] === "f" ? "شغلها" : "شغله") + " متراكم، وزّع " + (gens[quietest.id] === "f" ? "منها" : "منه") + " على غيرها.", "شاشة المكتب");
     },
-    /* ١٢) مصدر بيانات مش واصل */
+    /* ١٢) عضو واقف من ساعات متواصلة (سلسلة وقوف في آخر اللقطات) */
+    function rWorkerStuck(f, now) {
+      var ws = workerStats(f.history && f.history.work, now);
+      if (!ws) return null;
+      var out = [];
+      for (var i = 0; i < ws.workers.length && out.length < 2; i++) {
+        var w = ws.workers[i];
+        if (!w.onTeam || w.blockedNow < 3) continue;
+        var fem = w.g === "f";
+        out.push(mk("worker-stuck-" + w.id, "decide", 55,
+          w.name + " " + (fem ? "واقفة" : "واقف") + " من حوالي " + w.blockedNow + " " + (w.blockedNow <= 10 ? "ساعات" : "ساعة") + " متواصلة",
+          (fem ? "ظهرت" : "ظهر") + " «واقف" + (fem ? "ة" : "") + "» في آخر " + w.blockedNow + " لقطة ورا بعض على شاشة المكتب.",
+          "ده مش تأخير عادي — شوف " + (fem ? "محتاجة" : "محتاج") + " إيه دلوقتي.", "شاشة المكتب"));
+      }
+      return out.length ? out : null;
+    },
+    /* ١٣) عضو شغله خفيف على مدار الأيام اللي اتجمعت */
+    function rWorkerIdle(f, now) {
+      var ws = workerStats(f.history && f.history.work, now);
+      if (!ws || ws.spanHours < 72 || ws.snapshots < 24) return null;
+      var out = [];
+      for (var i = 0; i < ws.workers.length && out.length < 2; i++) {
+        var w = ws.workers[i];
+        if (!w.onTeam || w.snaps < 24 || w.runShare >= 0.10) continue;
+        var fem = w.g === "f";
+        out.push(mk("worker-idle-" + w.id, "watch", 16,
+          "شغل " + w.name + " خفيف الفترة دي",
+          w.name + " " + (fem ? "ظهرت شغّالة" : "ظهر شغّال") + " في " + Math.round(w.runShare * 100) + "% بس من " + w.snaps + " لقطة على " + Math.round(ws.spanHours / 24) + " أيام.",
+          "لو " + (fem ? "شغلها" : "شغله") + " متراكم، اديّه " + (fem ? "لغيرها" : "لغيره") + " أو اطمن على " + (fem ? "مهامها" : "مهامه") + ".", "شاشة المكتب"));
+      }
+      return out.length ? out : null;
+    },
+    /* ١٤) واحد شايل الحمل الأكبر من الفريق */
+    function rWorkerLoad(f, now) {
+      var ws = workerStats(f.history && f.history.work, now);
+      if (!ws || ws.spanHours < 72) return null;
+      var team = [];
+      for (var i = 0; i < ws.workers.length; i++) if (ws.workers[i].onTeam && ws.workers[i].snaps >= 24) team.push(ws.workers[i].runShare);
+      if (team.length < 3) return null;
+      var med = median(team);
+      var top = ws.workers[0];
+      if (med === null || med <= 0 || !top.onTeam || top.runShare < med * 1.6) return null;
+      var fem = top.g === "f";
+      return mk("worker-load", "watch", 17,
+        top.name + " " + (fem ? "شايلة" : "شايل") + " الحمل الأكبر",
+        top.name + " شغّال" + (fem ? "ة" : "") + " في " + Math.round(top.runShare * 100) + "% من اللقطات — وسيط الفريق " + Math.round(med * 100) + "%.",
+        "وزّع جزء من شغل " + (fem ? "منها" : "منه") + " عشان الشغل مايقعش لو " + (fem ? "اتأخرت" : "اتأخر") + ".", "شاشة المكتب");
+    },
+    /* ١٥) الفريق بيخلّص مهام (انتقالات شغّال ← خلّص آخر ٢٤ ساعة) */
+    function rThroughput(f, now) {
+      var ws = workerStats(f.history && f.history.work, now);
+      if (!ws) return null;
+      var total = 0, best = null;
+      for (var i = 0; i < ws.workers.length; i++) {
+        var w = ws.workers[i];
+        total += w.completions24;
+        if (w.completions24 > 0 && (!best || w.completions24 > best.completions24)) best = w;
+      }
+      if (total < 3) return null;
+      var why = total + " مهام اتنقلت من «شغّال» لـ«خلّص» آخر ٢٤ ساعة";
+      if (best) why += " — أكتر واحد " + best.name + " (" + best.completions24 + ")";
+      return mk("team-throughput", "working", 11,
+        "الفريق خلّص " + total + " مهام آخر ٢٤ ساعة",
+        why + ".", "الإيقاع كويس — كمّلوا.", "شاشة المكتب");
+    },
+    /* ١٦) مصدر بيانات مش واصل */
     function rSourceMissing(f) {
       var out = [];
       if (!f.screen) out.push(mk("src-screen-missing", "watch", 5,
@@ -318,13 +427,15 @@
       else items.push(r);
     }
     items.sort(function (a, b) { return b.priority - a.priority; });
+    var ws = workerStats(f.history && f.history.work, now);
     return {
       asOf: new Date(now).toISOString(),
       sources: {
         screen: f.screen ? (f.screen.updated || null) : null,
         stats: f.stats ? (f.stats.updated_at || null) : null
       },
-      items: items
+      items: items,
+      workers: ws && ws.spanHours >= 24 ? ws : null
     };
   }
 
@@ -342,5 +453,5 @@
     return out;
   }
 
-  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, VERSION: 17 };
+  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 18 };
 });
