@@ -9,8 +9,65 @@ const D = require("../decisions.js");
 
 const FEEDS = {
   screen: "https://bishoynabilanis.github.io/work-screen/feed.json",
-  stats: "https://bishoynabilanis.github.io/mohandes-stats/data.json"
+  stats: "https://bishoynabilanis.github.io/mohandes-stats/data.json",
+  tr: "https://bishoynabilanis.github.io/trendradar/videos.json",
+  jessicaSitemap: "https://bishoynabilanis.github.io/jessica/sitemap.xml"
 };
+
+/* تريند رادار: آخر فيديو من videos.json */
+async function getTr() {
+  const v = await get(FEEDS.tr);
+  if (!Array.isArray(v) || !v.length) return null;
+  let latest = null, latestTitle = null;
+  for (const it of v) {
+    const t = Date.parse(it && it.ts || "");
+    if (!isNaN(t) && (latest === null || it.ts > latest)) { latest = it.ts; latestTitle = it.title || null; }
+  }
+  return latest ? { latest, latestTitle, count: v.length } : null;
+}
+
+/* جيسيكا: عدد صفحات خريطة الموقع وأحدث تعديل */
+async function getJessica() {
+  try {
+    const r = await fetch(FEEDS.jessicaSitemap, { cache: "no-store" });
+    if (!r.ok) return null;
+    const xml = await r.text();
+    const pages = (xml.match(/<loc>/g) || []).length;
+    let lastmod = null;
+    const mods = xml.match(/<lastmod>([^<]+)<\/lastmod>/g) || [];
+    for (const m of mods) {
+      const d = m.replace(/<\/?lastmod>/g, "");
+      if (lastmod === null || d > lastmod) lastmod = d;
+    }
+    return pages ? { pages, lastmod } : null;
+  } catch (e) { return null; }
+}
+
+/* جيتهاب: برّهات مفتوحة قديمة (يومين+) ومدموجة آخر ٧ أيام — واجهة عامة مجانية */
+async function getGithub() {
+  const repos = ["work-screen", "jessica"];
+  const openOld = [];
+  let merged7d = 0;
+  const cutoffOpen = Date.now() - 2 * 86400000;
+  const cutoffMerge = Date.now() - 7 * 86400000;
+  for (const repo of repos) {
+    const open = await get("https://api.github.com/repos/bishoynabilanis/" + repo + "/pulls?state=open&per_page=30");
+    if (Array.isArray(open)) {
+      for (const p of open) {
+        const t = Date.parse(p.created_at || "");
+        if (!isNaN(t) && t < cutoffOpen) openOld.push({ repo, title: p.title, created: p.created_at });
+      }
+    }
+    const closed = await get("https://api.github.com/repos/bishoynabilanis/" + repo + "/pulls?state=closed&sort=updated&direction=desc&per_page=30");
+    if (Array.isArray(closed)) {
+      for (const p of closed) {
+        const t = Date.parse(p.merged_at || "");
+        if (!isNaN(t) && t > cutoffMerge) merged7d++;
+      }
+    }
+  }
+  return { openOld, merged7d, fetchedAt: new Date().toISOString() };
+}
 
 async function get(url) {
   try {
@@ -20,7 +77,9 @@ async function get(url) {
   } catch (e) { return null; }
 }
 
-const [screen, stats] = await Promise.all([get(FEEDS.screen), get(FEEDS.stats)]);
+const [screen, stats, tr, jessica, github] = await Promise.all([
+  get(FEEDS.screen), get(FEEDS.stats), getTr(), getJessica(), getGithub()
+]);
 const now = new Date();
 
 /* تاريخ اللقطات: سطر JSON لكل ساعة، ملف لكل شهر — منه العمق (من بيشتغل قد إيه، المنصات بتكبر إزاي) */
@@ -51,7 +110,8 @@ if (stats && Array.isArray(stats.platforms)) {
 writeFileSync(new URL("index.json", histDir),
   JSON.stringify({ updated: now.toISOString(), files: readdirSync(histDir).filter((x) => x.endsWith(".jsonl")).sort() }, null, 2) + "\n");
 const history = { work: readHist("work-"), stats: readHist("stats-") };
-const batch = D.analyze({ screen, stats, history }, now);
+const batch = D.analyze({ screen, stats, history, tr, jessica, github,
+  expect: { tr: true, jessica: true, github: true } }, now);
 
 let prev = null;
 try { prev = JSON.parse(readFileSync(new URL("../decisions.json", import.meta.url), "utf8")); } catch (e) {}
