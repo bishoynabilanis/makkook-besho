@@ -202,6 +202,13 @@ check("مسار الشورتس من غير سجل نشر خالص → worker-stu
 var bLaneOther = batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckHist, stats: [] }, tr: trFx(2) });
 check("نشر جديد لكن العضو مش على مسار الشورتس → worker-stuck-b بيطلع", has(bLaneOther, "worker-stuck-b"));
 
+/* القاعدة ٢ كمان: نفس بوابة سجل النشر على مسار الشورتس */
+check("قاعدة ٢: مسار الشورتس + نشر من ساعتين → مفيش staff-blocked-v1", !has(bLaneFresh, "staff-blocked-v1"));
+check("قاعدة ٢: مسار الشورتس + آخر نشر من ٣٠ ساعة → staff-blocked-v1 بيطلع", has(bLaneStale, "staff-blocked-v1"));
+check("قاعدة ٢: مسار الشورتس من غير سجل نشر → staff-blocked-v1 بيطلع", has(bLaneNone, "staff-blocked-v1"));
+var fxOther = screenFx(); fxOther.staff[2] = { id: "v2", name: "كريم", title: "مونتاج الفيديو الطويل", state: "blocked", time: isoHoursAgo(5), g: "m" };
+check("قاعدة ٢: مسار تاني + نشر جديد → staff-blocked-v2 بيطلع", has(batch({ screen: fxOther, stats: statsFx(), tr: trFx(2) }), "staff-blocked-v2"));
+
 /* عضو شغله خفيف على ٣ أيام */
 check("نادر (مش شغّال خالص على ٣ أيام) → worker-idle-d", has(bStuck, "worker-idle-d") && grp(bStuck, "worker-idle-d") === "watch");
 var allBusy = histFx(3, function () { return "running"; });

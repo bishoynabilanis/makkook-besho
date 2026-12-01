@@ -15,6 +15,10 @@
   function toTime(iso) { var t = Date.parse(iso || ""); return isNaN(t) ? null : t; }
   function daysOld(t, now) { return Math.floor((now - t) / DAY); }
   function hoursOld(t, now) { return Math.floor((now - t) / HOUR); }
+  /* مسار الشورتس/الرفع: سجل نشر تريند رادار هو المرجع، مش وضعية الشاشة بس —
+     نشر خلال آخر ٢٤ ساعة يعني المسار شغّال والقعدة بعد النشر طبيعية (مفيش حاجة مستنية). */
+  function isShortsLane(title) { return /شورت|short|رفع|upload|تريند|trend/.test(String(title || "").toLowerCase()); }
+  function trFresh(f, now) { var t = f.tr && f.tr.latest ? toTime(f.tr.latest) : null; return t !== null && now - t <= DAY; }
 
   /* صياغة «من كام يوم» بالعربي */
   function agoDays(d) {
@@ -141,6 +145,7 @@
       for (var i = 0; i < f.screen.staff.length && out.length < 3; i++) {
         var s = f.screen.staff[i];
         if (s.state !== "blocked") continue;
+        if (isShortsLane(s.title) && trFresh(f, now)) continue; /* مسار شغّال — مش وقوف */
         var t = toTime(s.time);
         var fem = s.g === "f";
         var since = t ? agoHours(hoursOld(t, now)) : "من فترة";
@@ -347,11 +352,7 @@
           if (ls && ls.id) laneById[ls.id] = String(ls.title || "").toLowerCase();
         }
       }
-      var trT = f.tr && f.tr.latest ? toTime(f.tr.latest) : null;
-      function quietShortsLane(id) {
-        if (trT === null || now - trT > DAY) return false;
-        return /شورت|short|رفع|upload|تريند|trend/.test(laneById[id] || "");
-      }
+      function quietShortsLane(id) { return isShortsLane(laneById[id]) && trFresh(f, now); }
       var out = [];
       for (var i = 0; i < ws.workers.length && out.length < 2; i++) {
         var w = ws.workers[i];
