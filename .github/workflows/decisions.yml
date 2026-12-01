@@ -1,0 +1,26 @@
+name: Hourly decisions
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hourly-decisions
+  cancel-in-progress: false
+jobs:
+  decisions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/hourly-decisions.mjs
+      - name: Commit the batch
+        run: |
+          git config user.name "Makkook Bot"
+          git config user.email "bishoynabilanis@gmail.com"
+          git add decisions.json
+          git diff --cached --quiet || git commit -m "decisions: hourly batch"
+          git push
