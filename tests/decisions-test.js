@@ -210,6 +210,36 @@ check("الدفعة من غير تاريخ workers فيها null", bNoHist.worke
 /* ====== صياغة المدة ====== */
 check("agoDays: يوم/يومين/أيام", D.agoDays(1) === "من يوم" && D.agoDays(2) === "من يومين" && D.agoDays(5) === "من 5 أيام" && D.agoDays(12) === "من 12 يوم");
 
+/* ====== مصادر جديدة (النسخة ١٩): تريند رادار، جيسيكا، جيتهاب ====== */
+function trFx(hoursAgo) { return { latest: isoHoursAgo(hoursAgo), latestTitle: "فيديو تجريبي", count: 12 }; }
+function jessicaFx(daysAgo) { return { pages: 240, lastmod: isoDaysAgo(daysAgo).slice(0, 10) }; }
+function ghFx(openOld, merged7d) { return { openOld: openOld || [], merged7d: merged7d || 0, fetchedAt: NOW.toISOString() }; }
+
+var bTrOld = batch({ screen: screenFx(), stats: statsFx(), tr: trFx(60) });
+check("تريند رادار: آخر فيديو من ٦٠ ساعة → tr-cadence في «عايز قرار»", has(bTrOld, "tr-cadence") && grp(bTrOld, "tr-cadence") === "decide");
+var bTrFresh = batch({ screen: screenFx(), stats: statsFx(), tr: trFx(10) });
+check("تريند رادار: فيديو من ١٠ ساعات → مفيش tr-cadence", !has(bTrFresh, "tr-cadence"));
+
+var bJessOld = batch({ screen: screenFx(), stats: statsFx(), jessica: jessicaFx(10) });
+check("جيسيكا: آخر تعديل من ١٠ أيام → jessica-stale في «رصد»", has(bJessOld, "jessica-stale") && grp(bJessOld, "jessica-stale") === "watch");
+var bJessFresh = batch({ screen: screenFx(), stats: statsFx(), jessica: jessicaFx(2) });
+check("جيسيكا: تعديل من يومين → مفيش jessica-stale", !has(bJessFresh, "jessica-stale"));
+
+var bGhWait = batch({ screen: screenFx(), stats: statsFx(), github: ghFx([{ repo: "work-screen", title: "T3 UI", created: isoDaysAgo(3) }, { repo: "jessica", title: "share", created: isoDaysAgo(2) }], 0) });
+check("برّهات قديمة → pr-waiting في «عايز قرار» بالعدد", has(bGhWait, "pr-waiting") && bGhWait.items.filter(function (i) { return i.key === "pr-waiting"; })[0].title.indexOf("2") !== -1);
+var bGhNone = batch({ screen: screenFx(), stats: statsFx(), github: ghFx([], 0) });
+check("مفيش برّهات قديمة → مفيش pr-waiting", !has(bGhNone, "pr-waiting"));
+
+var bGhMerged = batch({ screen: screenFx(), stats: statsFx(), github: ghFx([], 4) });
+check("٤ برّهات اتدمجت الأسبوع ده → pr-merged في «شغّال»", has(bGhMerged, "pr-merged") && grp(bGhMerged, "pr-merged") === "working");
+check("برّه واحد بس → مفيش pr-merged", !has(batch({ screen: screenFx(), stats: statsFx(), github: ghFx([], 1) }), "pr-merged"));
+
+var bExpect = batch({ screen: screenFx(), stats: statsFx(), expect: { tr: true, jessica: true, github: true } });
+check("المصادر متوقعة ومش واصلة → src-tr/jessica/github-missing", has(bExpect, "src-tr-missing") && has(bExpect, "src-jessica-missing") && has(bExpect, "src-github-missing"));
+var bNoExpect = batch({ screen: screenFx(), stats: statsFx() });
+check("من غير expect → مفيش src للمصادر الجديدة (المتصفح والفيدكشرز القديمة)", !has(bNoExpect, "src-tr-missing") && !has(bNoExpect, "src-jessica-missing") && !has(bNoExpect, "src-github-missing"));
+check("sources بتحمل تواريخ المصادر الجديدة", (function () { var b = batch({ screen: screenFx(), stats: statsFx(), tr: trFx(10), jessica: jessicaFx(2), github: ghFx([], 0) }); return b.sources.tr === trFx(10).latest && b.sources.jessica === jessicaFx(2).lastmod && b.sources.github === NOW.toISOString(); })());
+
 console.log("----");
 if (fails) { console.log(fails + " of " + n + " FAILED"); process.exit(1); }
 console.log(n + " checks PASS");
