@@ -23,6 +23,6 @@ jobs:
         run: |
           git config user.name "Makkook Bot"
           git config user.email "bishoynabilanis@gmail.com"
-          git add decisions.json
+          git add decisions.json history/
           git diff --cached --quiet || git commit -m "decisions: hourly batch"
           git push
