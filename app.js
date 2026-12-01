@@ -263,7 +263,7 @@
 
 
   // ---------- النسخة والتحديث التلقائي على نفس الرابط ----------
-  var APP_VERSION = "16";
+  var APP_VERSION = "17";
   var verTag = document.getElementById("verTag");
   if (verTag) verTag.textContent = "النسخة " + APP_VERSION;
   var updatePending = false;
