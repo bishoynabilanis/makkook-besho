@@ -399,9 +399,60 @@
         "الفريق خلّص " + total + " مهام آخر ٢٤ ساعة",
         why + ".", "الإيقاع كويس — كمّلوا.", "شاشة المكتب");
     },
-    /* ١٦) مصدر بيانات مش واصل */
+    /* ١٦) تريند رادار: آخر فيديو متأخر عن الإيقاع اليومي */
+    function rTrCadence(f, now) {
+      if (!f.tr || !f.tr.latest) return null;
+      var t = toTime(f.tr.latest);
+      if (t === null) return null;
+      var h = hoursOld(t, now);
+      if (h < 36) return null;
+      return mk("tr-cadence", "decide", 40,
+        "تريند رادار متأخر عن إيقاع النشر",
+        "آخر فيديو «" + (f.tr.latestTitle || "بدون عنوان") + "» نزل " + agoHours(h) + " (من videos.json).",
+        "النشر شبه اليومي هو اللي بيبني القناة — انشر حلقة النهارده.", "تريند رادار");
+    },
+    /* ١٧) موقع جيسيكا: خريطة الموقع وتاريخ آخر تحديث */
+    function rJessicaFresh(f, now) {
+      if (!f.jessica) return null;
+      var t = toTime(f.jessica.lastmod);
+      if (t === null) return null;
+      var d = daysOld(t, now);
+      if (d < 7) return null;
+      return mk("jessica-stale", "watch", 14,
+        "موقع جيسيكا مفيهوش تحديث " + agoDays(d),
+        "آخر تعديل في خريطة الموقع " + agoDays(d) + "، والموقع فيه " + (f.jessica.pages || 0) + " صفحة.",
+        "لو فيه محتوى جديد جاهز، انشره عشان الموقع يفضل حي.", "موقع جيسيكا");
+    },
+    /* ١٨) برّهات مفتوحة مستنية من زمان */
+    function rPrWaiting(f, now) {
+      if (!f.github || !Array.isArray(f.github.openOld) || !f.github.openOld.length) return null;
+      var names = f.github.openOld.slice(0, 3).map(function (p) { return "«" + p.title + "» في " + p.repo; });
+      return mk("pr-waiting", "decide", 45,
+        f.github.openOld.length + " برّه مفتوحة مستنية من يومين أو أكتر",
+        "أقدمهم: " + names.join("، ") + ".",
+        "راجعهم وادمج أو اقفل — الشغل المعلّق بيتراكم.", "جيتهاب");
+    },
+    /* ١٩) برّهات اتدمجت الأسبوع ده */
+    function rPrMerged(f, now) {
+      if (!f.github || typeof f.github.merged7d !== "number") return null;
+      if (f.github.merged7d < 3) return null;
+      return mk("pr-merged", "working", 12,
+        "الشغل التقني بيتسلّم: " + f.github.merged7d + " برّه اتدمجت الأسبوع ده",
+        "في آخر ٧ أيام اتقفلت واتدمجت " + f.github.merged7d + " طلبات سحب على المستودعات.",
+        "الإيقاع كويس — كمّل على نفس النظام.", "جيتهاب");
+    },
+    /* ٢٠) مصدر بيانات مش واصل */
     function rSourceMissing(f) {
       var out = [];
+      if (f.expect && f.expect.tr && !f.tr) out.push(mk("src-tr-missing", "watch", 5,
+        "بيانات تريند رادار مش واصلة", "مكوك ماقدرش يقرأ videos.json المرة دي.",
+        "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
+      if (f.expect && f.expect.jessica && !f.jessica) out.push(mk("src-jessica-missing", "watch", 5,
+        "بيانات موقع جيسيكا مش واصلة", "مكوك ماقدرش يقرأ خريطة موقع جيسيكا المرة دي.",
+        "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
+      if (f.expect && f.expect.github && !f.github) out.push(mk("src-github-missing", "watch", 5,
+        "بيانات جيتهاب مش واصلة", "مكوك ماقدرش يقرأ حالة البرّهات المرة دي.",
+        "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
       if (!f.screen) out.push(mk("src-screen-missing", "watch", 5,
         "بيانات شاشة المكتب مش واصلة",
         "مكوك ماقدرش يقرأ feed بتاع الشغل المرة دي.",
@@ -417,7 +468,15 @@
   /* ---------- المحرك ---------- */
   function analyze(feeds, nowDate) {
     var now = nowDate ? nowDate.getTime() : Date.now();
-    var f = { screen: feeds && feeds.screen ? feeds.screen : null, stats: feeds && feeds.stats ? feeds.stats : null, history: feeds && feeds.history ? feeds.history : null };
+    var f = {
+      screen: feeds && feeds.screen ? feeds.screen : null,
+      stats: feeds && feeds.stats ? feeds.stats : null,
+      history: feeds && feeds.history ? feeds.history : null,
+      tr: feeds && feeds.tr ? feeds.tr : null,
+      jessica: feeds && feeds.jessica ? feeds.jessica : null,
+      github: feeds && feeds.github ? feeds.github : null,
+      expect: feeds && feeds.expect ? feeds.expect : {}
+    };
     var items = [];
     for (var i = 0; i < RULES.length; i++) {
       var r;
@@ -432,7 +491,10 @@
       asOf: new Date(now).toISOString(),
       sources: {
         screen: f.screen ? (f.screen.updated || null) : null,
-        stats: f.stats ? (f.stats.updated_at || null) : null
+        stats: f.stats ? (f.stats.updated_at || null) : null,
+        tr: f.tr && f.tr.latest ? f.tr.latest : null,
+        jessica: f.jessica ? (f.jessica.lastmod || null) : null,
+        github: f.github ? (f.github.fetchedAt || null) : null
       },
       items: items,
       workers: ws && ws.spanHours >= 24 ? ws : null
@@ -453,5 +515,5 @@
     return out;
   }
 
-  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 18 };
+  return { analyze: analyze, diff: diff, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 19 };
 });
