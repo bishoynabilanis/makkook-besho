@@ -263,7 +263,7 @@
 
 
   // ---------- النسخة والتحديث التلقائي على نفس الرابط ----------
-  var APP_VERSION = "17";
+  var APP_VERSION = "18";
   var verTag = document.getElementById("verTag");
   if (verTag) verTag.textContent = "النسخة " + APP_VERSION;
   var updatePending = false;
@@ -2441,6 +2441,21 @@
     function render(batch, fromCache) {
       var html = "";
       var fresh = !fromCache;
+      /* شريط شغل الفريق: نسبة النشاط والإنجاز لكل عضو من لقطات التاريخ */
+      if (batch.workers && batch.workers.workers && batch.workers.workers.length) {
+        var days = Math.max(1, Math.round(batch.workers.spanHours / 24));
+        html += '<div class="dc-group">👥 شغل الفريق على ' + days + (days <= 10 ? " أيام" : " يوم") + "</div>";
+        for (var wi = 0; wi < batch.workers.workers.length; wi++) {
+          var w = batch.workers.workers[wi];
+          if (!w.onTeam) continue;
+          var pct = Math.round(w.runShare * 100);
+          html += '<div class="dc-wrow">'
+            + '<div class="dc-wname">' + esc(w.name) + "</div>"
+            + '<div class="dc-wbar"><span style="width:' + Math.max(4, pct) + '%"></span></div>'
+            + '<div class="dc-wnum">' + pct + "%" + (w.completions ? ' · خلّص ' + w.completions : "") + "</div>"
+            + "</div>";
+        }
+      }
       for (var g = 0; g < GROUPS.length; g++) {
         var gid = GROUPS[g][0];
         var list = batch.items.filter(function (i) { return i.group === gid; });
