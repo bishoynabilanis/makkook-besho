@@ -195,8 +195,10 @@ function histShorts() {
 }
 var bLaneFresh = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(2) });
 check("مسار الشورتس + نشر من ساعتين → مفيش worker-stuck-v1 (إنذار كاذب)", !has(bLaneFresh, "worker-stuck-v1"));
-var bLaneStale = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(30) });
-check("مسار الشورتس + آخر نشر من ٣٠ ساعة → worker-stuck-v1 بيطلع", has(bLaneStale, "worker-stuck-v1"));
+var bLaneDaily = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(30) });
+check("مسار الشورتس + آخر نشر من ٣٠ ساعة → مفيش worker-stuck-v1 (جوّه إيقاع النشر اليومي)", !has(bLaneDaily, "worker-stuck-v1"));
+var bLaneStale = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] }, tr: trFx(50) });
+check("مسار الشورتس + آخر نشر من ٥٠ ساعة → worker-stuck-v1 بيطلع", has(bLaneStale, "worker-stuck-v1"));
 var bLaneNone = batch({ screen: screenFx(), stats: statsFx(), history: { work: histShorts(), stats: [] } });
 check("مسار الشورتس من غير سجل نشر خالص → worker-stuck-v1 بيطلع", has(bLaneNone, "worker-stuck-v1"));
 var bLaneOther = batch({ screen: screenFx(), stats: statsFx(), history: { work: stuckHist, stats: [] }, tr: trFx(2) });
@@ -204,7 +206,8 @@ check("نشر جديد لكن العضو مش على مسار الشورتس →
 
 /* القاعدة ٢ كمان: نفس بوابة سجل النشر على مسار الشورتس */
 check("قاعدة ٢: مسار الشورتس + نشر من ساعتين → مفيش staff-blocked-v1", !has(bLaneFresh, "staff-blocked-v1"));
-check("قاعدة ٢: مسار الشورتس + آخر نشر من ٣٠ ساعة → staff-blocked-v1 بيطلع", has(bLaneStale, "staff-blocked-v1"));
+check("قاعدة ٢: مسار الشورتس + آخر نشر من ٣٠ ساعة → مفيش staff-blocked-v1", !has(bLaneDaily, "staff-blocked-v1"));
+check("قاعدة ٢: مسار الشورتس + آخر نشر من ٥٠ ساعة → staff-blocked-v1 بيطلع", has(bLaneStale, "staff-blocked-v1"));
 check("قاعدة ٢: مسار الشورتس من غير سجل نشر → staff-blocked-v1 بيطلع", has(bLaneNone, "staff-blocked-v1"));
 var fxOther = screenFx(); fxOther.staff[2] = { id: "v2", name: "كريم", title: "مونتاج الفيديو الطويل", state: "blocked", time: isoHoursAgo(5), g: "m" };
 check("قاعدة ٢: مسار تاني + نشر جديد → staff-blocked-v2 بيطلع", has(batch({ screen: fxOther, stats: statsFx(), tr: trFx(2) }), "staff-blocked-v2"));

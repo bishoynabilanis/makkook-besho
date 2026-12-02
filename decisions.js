@@ -18,7 +18,7 @@
   /* مسار الشورتس/الرفع: سجل نشر تريند رادار هو المرجع، مش وضعية الشاشة بس —
      نشر خلال آخر ٢٤ ساعة يعني المسار شغّال والقعدة بعد النشر طبيعية (مفيش حاجة مستنية). */
   function isShortsLane(title) { return /شورت|short|رفع|upload|تريند|trend/.test(String(title || "").toLowerCase()); }
-  function trFresh(f, now) { var t = f.tr && f.tr.latest ? toTime(f.tr.latest) : null; return t !== null && now - t <= DAY; }
+  function trFresh(f, now) { var t = f.tr && f.tr.latest ? toTime(f.tr.latest) : null; return t !== null && now - t <= 2 * DAY; }
 
   /* صياغة «من كام يوم» بالعربي */
   function agoDays(d) {
@@ -344,7 +344,7 @@
       var ws = workerStats(f.history && f.history.work, now);
       if (!ws) return null;
       /* مسار الشورتس/الرفع: سجل النشر بتاع تريند رادار هو المرجع، مش وضعية الشاشة بس —
-         لو القناة نشرت خلال آخر ٢٤ ساعة يبقى المسار شغّال والقعدة بعد النشر طبيعية (مفيش حاجة مستنية)، فمنسجّلش وقوف. */
+         لو القناة نشرت خلال آخر ٤٨ ساعة يبقى المسار شغّال (النشر اليومي بيسيب فجوات لحد يوم وشوية — ٢٤ ساعة كانت بتطلّع إنذار كاذب كل يوم) والقعدة بعد النشر طبيعية (مفيش حاجة مستنية)، فمنسجّلش وقوف. */
       var laneById = {};
       if (f.screen && Array.isArray(f.screen.staff)) {
         for (var li = 0; li < f.screen.staff.length; li++) {
@@ -560,5 +560,5 @@
     return { changes: changes, resolvedLog: resolvedLog };
   }
 
-  return { analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 20 };
+  return { analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 21 };
 });
