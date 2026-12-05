@@ -1,4 +1,4 @@
-/* مكوك بيشو — مخ القرارات (النسخة ١٨)
+/* مكوك بيشو — مخ القرارات (النسخة ١٩)
    قواعد ثابتة وواضحة: نفس المدخلات بتطلع نفس القرارات كل مرة. مفيش ذكاء توليدي ولا تخمين.
    كل قرار بيطلع معاه «ليه» فيها نفس الأرقام اللي قرأها، عشان القرار يتثبت منه.
    بيشتغل في المتصفح (window.MakkookDecisions) وفي node (module.exports) — نفس الملف للاتنين. */
@@ -76,6 +76,25 @@
 
   function mk(key, group, priority, title, why, action, source) {
     return { key: key, group: group, priority: priority, title: title, why: why, action: action, source: source };
+  }
+
+  /* أقرب قراءة مشاهدات مسجّلة لعمر معيّن من عمر الفيديو (بالساعات)، بحد أقصى ±tolH ساعة — وإلا null.
+     اللقطات بتتسجّل كل ساعة في history/videos-*.jsonl (u=رابط الفيديو، d=تاريخ النشر، v=المشاهدات). */
+  function viewsAtAge(vhist, url, pubMs, ageH, tolH) {
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < vhist.length; i++) {
+      var snap = vhist[i];
+      if (!snap || !Array.isArray(snap.vids)) continue;
+      var st = toTime(snap.t);
+      if (st === null) continue;
+      for (var j = 0; j < snap.vids.length; j++) {
+        var e = snap.vids[j];
+        if (!e || e.u !== url || typeof e.v !== "number") continue;
+        var d = Math.abs((st - pubMs) / HOUR - ageH);
+        if (d < bestD) { bestD = d; best = e.v; }
+      }
+    }
+    return bestD <= tolH ? best : null;
   }
 
   /* ---------- عمق شغل الفريق: تجميع لقطات التاريخ لكل عضو ----------
@@ -272,17 +291,21 @@
         top.views + " مشاهدة على " + top.posts + " منشور آخر ٧ أيام. بعدها: " + rest + ".",
         "اللي بيشتغل على " + top.name + " اديّه الأولوية في النشر.", "أرقام القنوات");
     },
-    /* ١٠) أحسن وقت للنشر (من تواريخ ومشاهدات فيديوهات يوتيوب نفسها) */
+    /* ١٠) أحسن وقت للنشر — بمشاهدات أول ٢٤ ساعة لكل فيديو، مش إجمالي المشاهدات.
+       الإجمالي بيكبَر مع عمر الفيديو، فالمقارنة بين أوقات النشر تبقى مظلّلة.
+       بناخد لكل فيديو أقرب قراءة لعمر ٢٤ ساعة (بحد أقصى ±٤ ساعات). مفيش لقطات كفاية → القاعدة ساكتة. */
     function rBestTime(f, now) {
       var p = platform(f.stats, "youtube");
       if (!p || !p.items) return null;
+      var vhist = f.history && f.history.videos;
+      if (!vhist || !vhist.length) return null;
       var BUCKETS = [["الصبح (٦-١٢)", 6, 12], ["الضهر (١٢-٦)", 12, 18], ["بالليل (٦-١٢)", 18, 24], ["آخر الليل", 0, 6]];
       var views = [[], [], [], []];
       var fmt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Dubai", hour: "numeric", hour12: false });
       for (var i = 0; i < p.items.length; i++) {
         var t = toTime(p.items[i].date);
-        if (t === null) continue;
-        var v = itemViews(p.items[i]);
+        if (t === null || !p.items[i].url) continue;
+        var v = viewsAtAge(vhist, p.items[i].url, t, 24, 4);
         if (v === null) continue;
         var h = Number(fmt.format(new Date(t))) % 24;
         for (var b = 0; b < BUCKETS.length; b++) {
@@ -299,7 +322,7 @@
       if (best.med < worst.med * 1.5) return null;
       return mk("best-time", "decide", 25,
         "النشر " + best.name + " بيجيب مشاهدات أعلى",
-        "وسيط المشاهدات " + best.med + " لما الفيديو ينزل " + best.name + " مقابل " + worst.med + " " + worst.name + " (من " + total + " فيديو).",
+        "وسيط مشاهدات أول ٢٤ ساعة " + best.med + " لما الفيديو ينزل " + best.name + " مقابل " + worst.med + " " + worst.name + " (من " + total + " فيديو).",
         "خلي نشر الحلقات الجاية " + best.name + ".", "أرقام القنوات");
     },
     /* ١١) عمق شغل الفريق من تاريخ اللقطات (بيشتغل أول ما يجمع ٣ أيام) */

@@ -106,10 +106,21 @@ if (stats && Array.isArray(stats.platforms)) {
   appendFileSync(new URL(`stats-${month}.jsonl`, histDir),
     JSON.stringify({ t: now.toISOString(), platforms: stats.platforms.map((p) => ({ id: p.id,
       m: Object.fromEntries((p.metrics || []).filter((m) => KEEP.includes(m.key) && m.state === "ok" && typeof m.value === "number").map((m) => [m.key, m.value])) })) }) + "\n");
+  /* لقطات مشاهدات كل فيديو يوتيوب (u=الرابط، d=تاريخ النشر، v=المشاهدات) —
+     منها مشاهدات أول ٢٤/٤٨ ساعة لقاعدة «أحسن وقت للنشر» بدل إجمالي المشاهدات المظلّل بالعمر. */
+  const yt = stats.platforms.find((p) => p.id === "youtube");
+  const vids = ((yt && yt.items) || []).map((it) => {
+    const m = (it.metrics || []).find((x) => x.label === "مشاهدات" && typeof x.value === "number");
+    return it.url && it.date && m ? { u: it.url, d: it.date, v: m.value } : null;
+  }).filter(Boolean);
+  if (vids.length) {
+    appendFileSync(new URL(`videos-${month}.jsonl`, histDir),
+      JSON.stringify({ t: now.toISOString(), vids }) + "\n");
+  }
 }
 writeFileSync(new URL("index.json", histDir),
   JSON.stringify({ updated: now.toISOString(), files: readdirSync(histDir).filter((x) => x.endsWith(".jsonl")).sort() }, null, 2) + "\n");
-const history = { work: readHist("work-"), stats: readHist("stats-") };
+const history = { work: readHist("work-"), stats: readHist("stats-"), videos: readHist("videos-") };
 const batch = D.analyze({ screen, stats, history, tr, jessica, github,
   expect: { tr: true, jessica: true, github: true } }, now);
 

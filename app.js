@@ -2503,7 +2503,7 @@
         if (!r.ok) return [];
         return r.json();
       }).then(function (j) {
-        return (j && j.files || []).filter(function (f) { return /^work-.*\.jsonl$/.test(f); });
+        return (j && j.files || []).filter(function (f) { return /^(work|videos)-.*\.jsonl$/.test(f); });
       }).catch(function () { return []; });
     }
     function load() {
@@ -2514,9 +2514,12 @@
           files.map(function (f) { return fetchHist("history/" + f); })
         )).then(function (res) {
         if (!res[0] && !res[1]) { stEl.textContent = "مفيش نت دلوقتي — دي آخر نتيجة محفوظة على جهازك."; return; }
-        var work = [];
-        for (var hi = 2; hi < res.length; hi++) work = work.concat(res[hi]);
-        var batch = MakkookDecisions.analyze({ screen: res[0], stats: res[1], history: { work: work } }, new Date());
+        var work = [], vidHist = [];
+        for (var hi = 2; hi < res.length; hi++) {
+          if (files[hi - 2].indexOf("videos-") === 0) vidHist = vidHist.concat(res[hi]);
+          else work = work.concat(res[hi]);
+        }
+        var batch = MakkookDecisions.analyze({ screen: res[0], stats: res[1], history: { work: work, videos: vidHist } }, new Date());
         try { localStorage.setItem(STORE, JSON.stringify(batch)); } catch (e) {}
         render(batch, false);
         });

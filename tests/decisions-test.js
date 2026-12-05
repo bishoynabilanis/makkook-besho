@@ -143,10 +143,32 @@ for (var mv = 0; mv < 12; mv++) {
   var hr = mv < 6 ? 9 : 22;
   var dt = new Date(NOW.getTime() - (mv + 2) * 86400000);
   dt.setUTCHours(hr - 4, 0, 0, 0); /* ٩ الصبح / ١٠ بليل بتوقيت دبي */
-  manyVids.platforms[0].items.push({ title: "v" + mv, url: null, date: dt.toISOString(), kind: "فيديو", metrics: [{ label: "مشاهدات", value: mv < 6 ? 900 : 100 }] });
+  manyVids.platforms[0].items.push({ title: "v" + mv, url: "https://youtu.be/v" + mv, date: dt.toISOString(), kind: "فيديو", metrics: [{ label: "مشاهدات", value: mv < 6 ? 900 : 100 }] });
 }
-var bTime = batch({ screen: screenFx(), stats: manyVids });
-check("١٢ فيديو (٦ صبح × ٦ بليل) → أحسن وقت الصبح", (function () { for (var i = 0; i < bTime.items.length; i++) if (bTime.items[i].key === "best-time") return bTime.items[i].title.indexOf("الصبح") !== -1; return false; })());
+/* لقطات وهمية لتاريخ الفيديوهات: قراءة مشاهدات لكل فيديو على عمر محدد بالظبط من نشره */
+function vidHistFx(items, ageH, viewsFn) {
+  var byT = {};
+  for (var i = 0; i < items.length; i++) {
+    var t = new Date(Date.parse(items[i].date) + ageH * 3600000).toISOString();
+    if (!byT[t]) byT[t] = { t: t, vids: [] };
+    byT[t].vids.push({ u: items[i].url, d: items[i].date, v: viewsFn(items[i], i) });
+  }
+  return Object.keys(byT).sort().map(function (k) { return byT[k]; });
+}
+var hist24 = vidHistFx(manyVids.platforms[0].items, 24, function (it, i) { return i < 6 ? 700 : 90; });
+var bTime = batch({ screen: screenFx(), stats: manyVids, history: { videos: hist24 } });
+check("١٢ فيديو (٦ صبح × ٦ بليل) بقراءات ٢٤ ساعة → أحسن وقت الصبح", (function () { for (var i = 0; i < bTime.items.length; i++) if (bTime.items[i].key === "best-time") return bTime.items[i].title.indexOf("الصبح") !== -1; return false; })());
+check("الحكم بيذكر «أول ٢٤ ساعة» في السبب", (function () { for (var i = 0; i < bTime.items.length; i++) if (bTime.items[i].key === "best-time") return bTime.items[i].why.indexOf("أول ٢٤ ساعة") !== -1; return false; })());
+/* نفس الفيديوهات: الإجمالي يقول الصبح (٩٠٠ مقابل ١٠٠) لكن قراءات أول ٢٤ ساعة تقول بالليل أعلى — الحكم لازم يتبع القراءات */
+var hist24flip = vidHistFx(manyVids.platforms[0].items, 24, function (it, i) { return i < 6 ? 100 : 400; });
+var bFlip = batch({ screen: screenFx(), stats: manyVids, history: { videos: hist24flip } });
+check("قراءات ٢٤ ساعة بتغلّب إجمالي المشاهدات → أحسن وقت بالليل", (function () { for (var i = 0; i < bFlip.items.length; i++) if (bFlip.items[i].key === "best-time") return bFlip.items[i].title.indexOf("بالليل") !== -1; return false; })());
+/* قراءات على عمر ٤٠ ساعة (برّه سماح الـ٢٤ ساعة ±٤) بقيم متفاوتة لو اتحسبت غلط هتطلّع حكم — لازم ماتتحسبش */
+var hist40 = vidHistFx(manyVids.platforms[0].items, 40, function (it, i) { return i < 6 ? 700 : 90; });
+check("قراءات برّه سماح الـ٢٤ ساعة (±٤) → مفيش حكم", !has(batch({ screen: screenFx(), stats: manyVids, history: { videos: hist40 } }), "best-time"));
+var hist5 = vidHistFx(manyVids.platforms[0].items.slice(0, 5), 24, function () { return 500; });
+check("أقل من ٨ فيديوهات متقاسة → مفيش حكم على أحسن وقت", !has(batch({ screen: screenFx(), stats: manyVids, history: { videos: hist5 } }), "best-time"));
+check("مفيش تاريخ فيديوهات خالص → مفيش حكم على أحسن وقت", !has(batch({ screen: screenFx(), stats: manyVids }), "best-time"));
 check("مفيش تاريخ لقطات → قاعدة عمق الفريق ساكتة", !has(bRich, "worker-depth"));
 var hist = [];
 for (var hh = 0; hh < 80; hh++) {
