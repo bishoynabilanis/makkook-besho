@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/hourly-decisions.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Commit the batch
         run: |
           git config user.name "Makkook Bot"

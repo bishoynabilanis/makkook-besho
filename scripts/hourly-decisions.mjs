@@ -43,35 +43,21 @@ async function getJessica() {
   } catch (e) { return null; }
 }
 
-/* جيتهاب: برّهات مفتوحة قديمة (يومين+) ومدموجة آخر ٧ أيام — واجهة عامة مجانية */
+/* جيتهاب: برّهات مفتوحة قديمة (يومين+) ومدموجة آخر ٧ أيام. الرد الفاشل بيرجع null والتجميع في decisions.js بيعتبره فشل مش صفر. */
 async function getGithub() {
-  const repos = ["work-screen", "jessica"];
-  const openOld = [];
-  let merged7d = 0;
-  const cutoffOpen = Date.now() - 2 * 86400000;
-  const cutoffMerge = Date.now() - 7 * 86400000;
-  for (const repo of repos) {
-    const open = await get("https://api.github.com/repos/bishoynabilanis/" + repo + "/pulls?state=open&per_page=30");
-    if (Array.isArray(open)) {
-      for (const p of open) {
-        const t = Date.parse(p.created_at || "");
-        if (!isNaN(t) && t < cutoffOpen) openOld.push({ repo, title: p.title, created: p.created_at });
-      }
-    }
-    const closed = await get("https://api.github.com/repos/bishoynabilanis/" + repo + "/pulls?state=closed&sort=updated&direction=desc&per_page=30");
-    if (Array.isArray(closed)) {
-      for (const p of closed) {
-        const t = Date.parse(p.merged_at || "");
-        if (!isNaN(t) && t > cutoffMerge) merged7d++;
-      }
-    }
+  const parts = [];
+  for (const repo of ["work-screen", "jessica"]) {
+    const base = "https://api.github.com/repos/bishoynabilanis/" + repo + "/pulls?per_page=30";
+    parts.push({ repo, open: await get(base + "&state=open"), closed: await get(base + "&state=closed&sort=updated&direction=desc") });
   }
-  return { openOld, merged7d, fetchedAt: new Date().toISOString() };
+  return D.githubSummary(parts, new Date());
 }
 
 async function get(url) {
   try {
-    const r = await fetch(url, { cache: "no-store" });
+    /* من غير توكن حد الطلبات ٦٠ في الساعة لكل IP وبيتشارك مع باقي الراننرز، فبنبعت توكن الـ workflow لو موجود. */
+    const headers = process.env.GITHUB_TOKEN && url.startsWith("https://api.github.com/") ? { authorization: "Bearer " + process.env.GITHUB_TOKEN } : {};
+    const r = await fetch(url, { cache: "no-store", headers });
     if (!r.ok) return null;
     return await r.json();
   } catch (e) { return null; }
@@ -121,16 +107,17 @@ if (stats && Array.isArray(stats.platforms)) {
 writeFileSync(new URL("index.json", histDir),
   JSON.stringify({ updated: now.toISOString(), files: readdirSync(histDir).filter((x) => x.endsWith(".jsonl")).sort() }, null, 2) + "\n");
 const history = { work: readHist("work-"), stats: readHist("stats-"), videos: readHist("videos-") };
-const batch = D.analyze({ screen, stats, history, tr, jessica, github,
-  expect: { tr: true, jessica: true, github: true } }, now);
-
 let prev = null;
 try { prev = JSON.parse(readFileSync(new URL("../decisions.json", import.meta.url), "utf8")); } catch (e) {}
+const ghStable = D.stabilizeGithub(github, prev, now);
+const batch = D.analyze({ screen, stats, history, tr, jessica, github: ghStable,
+  expect: { tr: true, jessica: true, github: true } }, now);
+
 const diffed = prev && Array.isArray(prev.items)
   ? D.diff(prev, batch)
   : { new: batch.items, escalated: [], resolved: [] };
 const mem = D.rememberResolved(prev, diffed, now);
 
-const out = { asOf: batch.asOf, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes: mem.changes, resolvedLog: mem.resolvedLog };
+const out = { asOf: batch.asOf, github: ghStable, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes: mem.changes, resolvedLog: mem.resolvedLog };
 writeFileSync(new URL("../decisions.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
 console.log(`batch ${out.asOf}: ${out.items.length} decisions, ${mem.changes.new.length} new, ${mem.changes.escalated.length} escalated, ${mem.changes.resolved.length} resolved`);

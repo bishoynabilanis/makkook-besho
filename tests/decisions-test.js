@@ -307,6 +307,31 @@ check("البند اللي اتقفل دلوقتي بيتسجّل في resolvedL
 var mem5 = D.rememberResolved(prevLog, { "new": [], escalated: [], resolved: [] }, NOW);
 check("resolvedLog بتتورّث بين الدفعات", mem5.resolvedLog.length === 1 && mem5.resolvedLog[0].sig === D.sigOf(it56));
 
+/* ---- جيتهاب: قراءة فاشلة (محدودية معدّل الطلبات) مش لازم تبقى «صفر برّه» وتخفّي كارت «الشغل التقني بيتسلّم» ---- */
+function pr(merged) { return { title: "x", created_at: isoDaysAgo(1), merged_at: merged }; }
+function sevenDay(n) { var a = []; for (var i = 0; i < n; i++) { a.push(pr(isoDaysAgo(1 + i * 0.1))); } return a; }
+var rateLimited = { message: "API rate limit exceeded" };
+var gOk = D.githubSummary([{ repo: "work-screen", open: [{ title: "old", created_at: isoDaysAgo(3) }, { title: "new", created_at: isoDaysAgo(1) }], closed: sevenDay(3).concat([pr(isoDaysAgo(9)), { title: "closed unmerged", created_at: isoDaysAgo(2), merged_at: null }]) }, { repo: "jessica", open: [], closed: sevenDay(2) }], NOW);
+check("قراءة سليمة: بيعدّ اللي اتدمج في ٧ أيام بس (5)، وبيتجاهل القديم وغير المدموج", gOk.failed === false && gOk.merged7d === 5);
+check("قراءة سليمة: المفتوحة من يومين+ بس (واحدة)", gOk.openOld.length === 1 && gOk.openOld[0].title === "old" && gOk.openOld[0].repo === "work-screen");
+check("رد محدودية المعدّل على المقفولة = فشل مش صفر", D.githubSummary([{ repo: "a", open: [], closed: rateLimited }], NOW).failed === true);
+check("رد null على المفتوحة = فشل", D.githubSummary([{ repo: "a", open: null, closed: [] }], NOW).failed === true);
+check("مستودع واحد فشل والتاني سليم = الكل فشل (مفيش عدّ ناقص)", D.githubSummary([{ repo: "a", open: [], closed: sevenDay(4) }, { repo: "b", open: [], closed: rateLimited }], NOW).failed === true);
+check("قراءة ناجحة فاضية = صفر حقيقي مش فشل", (function () { var g = D.githubSummary([{ repo: "a", open: [], closed: [] }], NOW); return g.failed === false && g.merged7d === 0; })());
+var ghGood = { openOld: [], merged7d: 60, fetchedAt: isoHoursAgo(1), failed: false };
+var ghFail = { openOld: [], merged7d: 0, fetchedAt: NOW.toISOString(), failed: true };
+check("stabilize: القراءة السليمة بتعدّي زي ما هي", D.stabilizeGithub(ghGood, null, NOW).merged7d === 60 && D.stabilizeGithub(ghGood, null, NOW).failed === undefined);
+check("stabilize: الصفر الحقيقي مبيتعوّضش بالقديم", D.stabilizeGithub({ openOld: [], merged7d: 0, fetchedAt: isoHoursAgo(1), failed: false }, { github: { openOld: [], merged7d: 60, fetchedAt: isoHoursAgo(3) } }, NOW).merged7d === 0);
+var prevGh = { github: { openOld: [{ repo: "work-screen", title: "T", created: isoDaysAgo(3) }], merged7d: 60, fetchedAt: isoHoursAgo(5) } };
+var carried = D.stabilizeGithub(ghFail, prevGh, NOW);
+check("stabilize: القراءة فشلت = آخر قراءة سليمة (60) بتاريخها الأصلي مش بتاريخ دلوقتي", carried && carried.merged7d === 60 && carried.fetchedAt === prevGh.github.fetchedAt && carried.openOld.length === 1);
+check("stabilize: آخر قراءة سليمة أقدم من ٤٨ ساعة = null", D.stabilizeGithub(ghFail, { github: { openOld: [], merged7d: 60, fetchedAt: isoHoursAgo(49) } }, NOW) === null);
+check("stabilize: فشل ومفيش قراءة قبلها = null", D.stabilizeGithub(ghFail, null, NOW) === null && D.stabilizeGithub(null, {}, NOW) === null);
+check("stabilize: قراءة قبلها مش مفهومة (merged7d مش رقم) = null", D.stabilizeGithub(ghFail, { github: { openOld: [], merged7d: "60", fetchedAt: isoHoursAgo(1) } }, NOW) === null);
+var seq = [ghGood, ghFail, ghFail].map(function (g, i) { return D.stabilizeGithub(g, i === 0 ? null : { github: D.stabilizeGithub(i === 1 ? ghGood : ghGood, null, NOW) }, NOW); });
+check("قراءة سليمة ثم فشلين ورا بعض: كارت pr-merged موجود في الدفعات التلاتة بنفس العدد", seq.every(function (g) { return g && has(batch({ screen: screenFx(), stats: statsFx(), github: g }), "pr-merged"); }) && seq.every(function (g) { return g.merged7d === 60; }));
+check("فشل ومفيش قراءة قديمة: مفيش كارت بيتسلّم ويظهر «بيانات جيتهاب مش واصلة» (صدق مش صفر)", (function () { var b = batch({ screen: screenFx(), stats: statsFx(), github: D.stabilizeGithub(ghFail, null, NOW), expect: { github: true } }); return !has(b, "pr-merged") && has(b, "src-github-missing"); })());
+
 console.log("----");
 if (fails) { console.log(fails + " of " + n + " FAILED"); process.exit(1); }
 console.log(n + " checks PASS");

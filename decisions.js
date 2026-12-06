@@ -583,5 +583,25 @@
     return { changes: changes, resolvedLog: resolvedLog };
   }
 
-  return { analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 21 };
+  /* جيتهاب: ملخص من ردود واجهة البرّهات. أي رد مش مصفوفة (محدودية معدّل الطلبات 403 مثلًا) = فشل، مش «صفر». */
+  function githubSummary(parts, now) {
+    var t = now instanceof Date ? now.getTime() : Number(now), openOld = [], merged7d = 0, failed = false;
+    (parts || []).forEach(function (p) {
+      if (!Array.isArray(p.open) || !Array.isArray(p.closed)) { failed = true; return; }
+      p.open.forEach(function (x) { var c = Date.parse(x.created_at || ""); if (!isNaN(c) && c < t - 2 * 86400000) { openOld.push({ repo: p.repo, title: x.title, created: x.created_at }); } });
+      p.closed.forEach(function (x) { var m = Date.parse(x.merged_at || ""); if (!isNaN(m) && m > t - 7 * 86400000) { merged7d++; } });
+    });
+    return { openOld: openOld, merged7d: merged7d, fetchedAt: new Date(t).toISOString(), failed: failed };
+  }
+  /* لو القراءة فشلت: كمّل بآخر قراءة سليمة (لحد ٤٨ ساعة) بدل ما العدد يرجع صفر والكارت يختفي. بعد كده بيبان «بيانات جيتهاب مش واصلة». */
+  function stabilizeGithub(gh, prev, now) {
+    var t = now instanceof Date ? now.getTime() : Number(now);
+    if (gh && !gh.failed) { return { openOld: gh.openOld, merged7d: gh.merged7d, fetchedAt: gh.fetchedAt }; }
+    var last = prev && prev.github;
+    if (last && typeof last.merged7d === "number" && Array.isArray(last.openOld) && Date.parse(last.fetchedAt) > t - 48 * 3600000) {
+      return { openOld: last.openOld, merged7d: last.merged7d, fetchedAt: last.fetchedAt };
+    }
+    return null;
+  }
+  return { githubSummary: githubSummary, stabilizeGithub: stabilizeGithub, analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 21 };
 });
