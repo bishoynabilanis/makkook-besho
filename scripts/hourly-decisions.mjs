@@ -63,9 +63,23 @@ async function get(url) {
   } catch (e) { return null; }
 }
 
+/* فيسبوك جيسيكا: لقطة أرقام الصفحة بتوصل من ريتش وبتتطبع هنا في المستودع (data/jessica-fb.json).
+   الناقص أو الأقدم من ساعتين = مجهول مش صفر (نفس قاعدة باقي المصادر). */
+function getJessicaFb() {
+  try {
+    const raw = JSON.parse(readFileSync(new URL("../data/jessica-fb.json", import.meta.url), "utf8"));
+    const t = Date.parse(String(raw.taken_at_dubai || "").replace(" ", "T") + ":00+04:00");
+    if (isNaN(t)) return { feed: null, expected: true };
+    if (Date.now() - t > 2 * 3600 * 1000) return { feed: null, expected: true };
+    return { feed: { takenAt: new Date(t).toISOString(), fans: raw.fans ?? null, followers: raw.followers ?? null,
+      totals: raw.totals || null, insights: raw.insights_totals || null }, expected: true };
+  } catch (e) { return { feed: null, expected: false }; }
+}
+
 const [screen, stats, tr, jessica, github] = await Promise.all([
   get(FEEDS.screen), get(FEEDS.stats), getTr(), getJessica(), getGithub()
 ]);
+const jessicaFb = getJessicaFb();
 const now = new Date();
 
 /* تاريخ اللقطات: سطر JSON لكل ساعة، ملف لكل شهر — منه العمق (من بيشتغل قد إيه، المنصات بتكبر إزاي) */
@@ -110,8 +124,13 @@ const history = { work: readHist("work-"), stats: readHist("stats-"), videos: re
 let prev = null;
 try { prev = JSON.parse(readFileSync(new URL("../decisions.json", import.meta.url), "utf8")); } catch (e) {}
 const ghStable = D.stabilizeGithub(github, prev, now);
-const batch = D.analyze({ screen, stats, history, tr, jessica, github: ghStable,
-  expect: { tr: true, jessica: true, github: true } }, now);
+if (jessicaFb.feed) {
+  appendFileSync(new URL(`fb-${month}.jsonl`, histDir),
+    JSON.stringify({ t: now.toISOString(), takenAt: jessicaFb.feed.takenAt, fans: jessicaFb.feed.fans,
+      followers: jessicaFb.feed.followers, totals: jessicaFb.feed.totals }) + "\n");
+}
+const batch = D.analyze({ screen, stats, history, tr, jessica, jessicaFb: jessicaFb.feed, github: ghStable,
+  expect: { tr: true, jessica: true, github: true, jessicaFb: jessicaFb.expected } }, now);
 
 const diffed = prev && Array.isArray(prev.items)
   ? D.diff(prev, batch)
