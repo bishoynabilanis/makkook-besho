@@ -481,7 +481,7 @@
         "الإيقاع كويس — كمّل على نفس النظام.", "جيتهاب");
     },
     /* ٢٠) مصدر بيانات مش واصل */
-    function rSourceMissing(f) {
+    function rSourceMissing(f, now) {
       var out = [];
       if (f.expect && f.expect.tr && !f.tr) out.push(mk("src-tr-missing", "watch", 5,
         "بيانات تريند رادار مش واصلة", "مكوك ماقدرش يقرأ videos.json المرة دي.",
@@ -492,6 +492,17 @@
       if (f.expect && f.expect.github && !f.github) out.push(mk("src-github-missing", "watch", 5,
         "بيانات جيتهاب مش واصلة", "مكوك ماقدرش يقرأ حالة البرّهات المرة دي.",
         "لو النت شغال، حدّث القرارات بعد شوية.", "مكوك"));
+      if (f.expect && f.expect.jessicaFb) {
+        var fbOk = false;
+        if (f.jessicaFb && f.jessicaFb.takenAt) {
+          var fbT = toTime(f.jessicaFb.takenAt);
+          fbOk = fbT !== null && hoursOld(fbT, now) <= 2;
+        }
+        if (!fbOk) out.push(mk("src-jessicafb-stale", "watch", 5,
+          "أرقام فيسبوك جيسيكا مش واصلة لمكوك",
+          "لقطة أرقام الصفحة مش موجودة أو عدّت ساعتين — مكوك بيعتبرها مجهولة مش صفر.",
+          "لو اللقطات بتتبعت نص ساعة، حدّث القرارات بعد ما توصل.", "مكوك"));
+      }
       if (!f.screen) out.push(mk("src-screen-missing", "watch", 5,
         "بيانات شاشة المكتب مش واصلة",
         "مكوك ماقدرش يقرأ feed بتاع الشغل المرة دي.",
@@ -513,6 +524,7 @@
       history: feeds && feeds.history ? feeds.history : null,
       tr: feeds && feeds.tr ? feeds.tr : null,
       jessica: feeds && feeds.jessica ? feeds.jessica : null,
+      jessicaFb: feeds && feeds.jessicaFb ? feeds.jessicaFb : null,
       github: feeds && feeds.github ? feeds.github : null,
       expect: feeds && feeds.expect ? feeds.expect : {}
     };
@@ -533,6 +545,7 @@
         stats: f.stats ? (f.stats.updated_at || null) : null,
         tr: f.tr && f.tr.latest ? f.tr.latest : null,
         jessica: f.jessica ? (f.jessica.lastmod || null) : null,
+        jessicaFb: f.jessicaFb && f.jessicaFb.takenAt ? f.jessicaFb.takenAt : null,
         github: f.github ? (f.github.fetchedAt || null) : null
       },
       items: items,
@@ -603,5 +616,5 @@
     }
     return null;
   }
-  return { githubSummary: githubSummary, stabilizeGithub: stabilizeGithub, analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 21 };
+  return { githubSummary: githubSummary, stabilizeGithub: stabilizeGithub, analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 22 };
 });
