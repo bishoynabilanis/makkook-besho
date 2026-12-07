@@ -332,6 +332,25 @@ var seq = [ghGood, ghFail, ghFail].map(function (g, i) { return D.stabilizeGithu
 check("قراءة سليمة ثم فشلين ورا بعض: كارت pr-merged موجود في الدفعات التلاتة بنفس العدد", seq.every(function (g) { return g && has(batch({ screen: screenFx(), stats: statsFx(), github: g }), "pr-merged"); }) && seq.every(function (g) { return g.merged7d === 60; }));
 check("فشل ومفيش قراءة قديمة: مفيش كارت بيتسلّم ويظهر «بيانات جيتهاب مش واصلة» (صدق مش صفر)", (function () { var b = batch({ screen: screenFx(), stats: statsFx(), github: D.stabilizeGithub(ghFail, null, NOW), expect: { github: true } }); return !has(b, "pr-merged") && has(b, "src-github-missing"); })());
 
+/* ---- فيسبوك جيسيكا: اللقطة الناقصة أو القديمة = مجهولة مش صفر ---- */
+function fbFx(over) {
+  var base = { takenAt: isoHoursAgo(1), fans: 2, followers: 2,
+    totals: { posts: 2, impressions_unique: null, clicks: 0, reactions: 0, reactions_like: 0, comments: 0, shares: 0 },
+    insights: { page_views_total: 0 } };
+  if (over) for (var k in over) base[k] = over[k];
+  return base;
+}
+var fbFresh = batch({ screen: screenFx(), stats: statsFx(), jessicaFb: fbFx(), expect: { jessicaFb: true } });
+check("لقطة فيسبوك طازة: مفيش إنذار ومصادرها متسجلة", !has(fbFresh, "src-jessicafb-stale") && fbFresh.sources.jessicaFb === fbFx().takenAt);
+var fbStale = batch({ screen: screenFx(), stats: statsFx(), jessicaFb: fbFx({ takenAt: isoHoursAgo(3) }), expect: { jessicaFb: true } });
+check("لقطة عدّت ساعتين: إنذار «مش واصلة» بيطلع", has(fbStale, "src-jessicafb-stale"));
+var fbMissing = batch({ screen: screenFx(), stats: statsFx(), jessicaFb: null, expect: { jessicaFb: true } });
+check("لقطة ناقصة وهي متوقّعة: إنذار «مش واصلة» بيطلع", has(fbMissing, "src-jessicafb-stale") && fbMissing.sources.jessicaFb === null);
+var fbNotExpected = batch({ screen: screenFx(), stats: statsFx(), jessicaFb: null, expect: {} });
+check("قبل أول دفع (مش متوقّعة): مفيش إنذار", !has(fbNotExpected, "src-jessicafb-stale"));
+var fbBadDate = batch({ screen: screenFx(), stats: statsFx(), jessicaFb: fbFx({ takenAt: "مش تاريخ" }), expect: { jessicaFb: true } });
+check("تاريخ مش مفهوم = مجهول مش صفر", has(fbBadDate, "src-jessicafb-stale"));
+
 console.log("----");
 if (fails) { console.log(fails + " of " + n + " FAILED"); process.exit(1); }
 console.log(n + " checks PASS");
