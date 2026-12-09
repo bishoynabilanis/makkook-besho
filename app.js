@@ -263,9 +263,12 @@
 
 
   // ---------- النسخة والتحديث التلقائي على نفس الرابط ----------
-  var APP_VERSION = "18";
+  /* version.json هو المصدر الوحيد للحقيقة: الصفحة بتقرا نسختها منه أول ما تفتح،
+     والبانر بيظهر بس لما النسخة على السيرفر تتغير بعد فتح الصفحة.
+     كده مفيش أي انحراف ممكن بين رقمين متخزنين في ملفين مختلفين. */
+  var APP_VERSION_FALLBACK = "20";
+  var bootVersion = null; /* النسخة اللي الصفحة اتفتحت بيها */
   var verTag = document.getElementById("verTag");
-  if (verTag) verTag.textContent = "النسخة " + APP_VERSION;
   var updatePending = false;
   function showUpdateBar() {
     var b = document.getElementById("updatebar");
@@ -274,16 +277,41 @@
   var updateBar = document.getElementById("updatebar");
   if (updateBar) {
     updateBar.dataset.sfx = "1";
-    updateBar.addEventListener("click", function () { sfxTap(); location.reload(); });
+    updateBar.addEventListener("click", function () {
+      sfxTap();
+      var done = function () { location.reload(); };
+      if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg) reg.update();
+        }).catch(function () {}).then(done, done);
+      } else { done(); }
+    });
+  }
+  function fetchVersion() {
+    return fetch("version.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      return j && j.v ? String(j.v) : null;
+    }).catch(function () { return null; });
+  }
+  function applyBootVersion() {
+    if (location.protocol.indexOf("http") !== 0) {
+      bootVersion = APP_VERSION_FALLBACK;
+      if (verTag) verTag.textContent = "النسخة " + bootVersion;
+      return;
+    }
+    fetchVersion().then(function (v) {
+      bootVersion = v || APP_VERSION_FALLBACK;
+      if (verTag) verTag.textContent = "النسخة " + bootVersion;
+    });
   }
   function checkVersion() {
     if (location.protocol.indexOf("http") !== 0) return;
-    fetch("version.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.v && String(j.v) !== APP_VERSION) {
+    if (!bootVersion) return; /* لسه منعرفش نسخة الفتح — منقارنش على حاجة غلط */
+    fetchVersion().then(function (v) {
+      if (v && v !== bootVersion) {
         if (document.hidden) { updatePending = true; }
         else { showUpdateBar(); }
       }
-    }).catch(function () {});
+    });
   }
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) {
@@ -292,6 +320,7 @@
     }
   });
   window.addEventListener("focus", checkVersion);
+  applyBootVersion();
   setTimeout(checkVersion, 2500);
 
   // ---------- شريط الأخطاء: أي خطأ في الصفحة يظهر نصه على الشاشة ----------
@@ -972,7 +1001,7 @@
     var dbgEl = document.getElementById("dbg");
     var dbgFrames = 0;
     function dbg(extra) {
-      if (dbgEl) dbgEl.textContent = "v" + APP_VERSION + " cv " + c.width + "x" + c.height + " dpr" + dpr + " " + extra;
+      if (dbgEl) dbgEl.textContent = "v" + (bootVersion || APP_VERSION_FALLBACK) + " cv " + c.width + "x" + c.height + " dpr" + dpr + " " + extra;
     }
     function size() {
       W = window.innerWidth; H = window.innerHeight;
