@@ -60,6 +60,41 @@
     }
     return best;
   }
+  function facebookRows(stats) {
+    return stats && Array.isArray(stats.platforms) ? stats.platforms.filter(function (p) { return p && p.id === "facebook"; }) : [];
+  }
+  function facebookItemDate(item) {
+    if (!item || typeof item !== "object" || Array.isArray(item) || typeof item.date !== "string" || typeof item.title !== "string" || !item.title.trim()) return null;
+    if (item.metrics != null && (!Array.isArray(item.metrics) || item.metrics.some(function (m) { return !m || typeof m !== "object" || Array.isArray(m); }))) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/.exec(item.date);
+    if (!m || m[0] !== item.date) return null;
+    var y = +m[1], month = +m[2], day = +m[3];
+    var leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    var last = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12 || day < 1 || day > last[month - 1] || +m[4] > 23 || +m[5] > 59 || +m[6] > 59 || (m[8] && (+m[8] > 23 || +m[9] > 59))) return null;
+    return toTime(item.date);
+  }
+  /* Only one complete, valid set of Facebook items can certify silence or a new post. */
+  function verifiedFacebookItem(stats, now) {
+    var rows = facebookRows(stats);
+    if (!Number.isFinite(now) || rows.length !== 1 || rows[0].items_coverage !== "complete" || !Array.isArray(rows[0].items)) return null;
+    var items = rows[0].items, newest = null, latest = 0;
+    for (var i = 0; i < items.length; i++) {
+      var t = facebookItemDate(items[i]);
+      if (t === null || t <= 0 || t > now) return null;
+      if (t > latest) { newest = items[i]; latest = t; }
+    }
+    return newest;
+  }
+  /* A malformed Facebook row must not make shared rules throw away other platforms. */
+  function statsForAnalysis(stats) {
+    if (!stats || !Array.isArray(stats.platforms)) return stats;
+    var duplicate = facebookRows(stats).length > 1;
+    return Object.assign({}, stats, { platforms: stats.platforms.filter(function (p) { return p && typeof p === "object" && !Array.isArray(p); }).map(function (p) {
+      if (p.id !== "facebook" || (!duplicate && Array.isArray(p.items) && !p.items.some(function (it) { return facebookItemDate(it) === null; }))) return p;
+      return Object.assign({}, p, { items: [], items_coverage: null });
+    }) });
+  }
   function itemViews(item) {
     if (!item || !item.metrics) return null;
     for (var i = 0; i < item.metrics.length; i++) {
@@ -240,10 +275,10 @@
     /* ٧) منصة ساكتة من فترة (بس اللي ليها عناصر مؤرخة — المجهول مابيتفسّرش غلط) */
     function rPlatformSilent(f, now) {
       if (!f.stats || !f.stats.platforms) return null;
-      var out = [];
+      var out = [], fb = verifiedFacebookItem(f.stats, now);
       for (var i = 0; i < f.stats.platforms.length; i++) {
         var p = f.stats.platforms[i];
-        var it = newestDatedItem(p);
+        var it = p.id === "facebook" ? fb : newestDatedItem(p);
         if (!it) continue;
         var d = daysOld(toTime(it.date), now);
         if (d < 14) continue;
@@ -520,7 +555,7 @@
     var now = nowDate ? nowDate.getTime() : Date.now();
     var f = {
       screen: feeds && feeds.screen ? feeds.screen : null,
-      stats: feeds && feeds.stats ? feeds.stats : null,
+      stats: feeds && feeds.stats ? statsForAnalysis(feeds.stats) : null,
       history: feeds && feeds.history ? feeds.history : null,
       tr: feeds && feeds.tr ? feeds.tr : null,
       jessica: feeds && feeds.jessica ? feeds.jessica : null,
@@ -565,6 +600,14 @@
     }
     for (k in p) if (!n[k]) out.resolved.push(p[k]);
     return out;
+  }
+
+  /* Withdrawing an unsupported Facebook card must not be reported as resumed posting. */
+  function withdrawUnverifiedFacebook(stats, changes, now) {
+    if (!changes.resolved.some(function (it) { return it.key === "silent-facebook"; })) return changes;
+    var nowMs = new Date(now).getTime(), item = verifiedFacebookItem(stats, nowMs);
+    if (item && nowMs - facebookItemDate(item) < 14 * DAY) return changes;
+    return Object.assign({}, changes, { resolved: changes.resolved.filter(function (it) { return it.key !== "silent-facebook"; }) });
   }
 
   /* توقيع البند: المفتاح + أول رقم في العنوان (لو مفيش رقم، العنوان كله) */
@@ -616,5 +659,5 @@
     }
     return null;
   }
-  return { githubSummary: githubSummary, stabilizeGithub: stabilizeGithub, analyze: analyze, diff: diff, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 22 };
+  return { githubSummary: githubSummary, stabilizeGithub: stabilizeGithub, analyze: analyze, diff: diff, withdrawUnverifiedFacebook: withdrawUnverifiedFacebook, rememberResolved: rememberResolved, sigOf: sigOf, agoDays: agoDays, agoHours: agoHours, workerStats: workerStats, VERSION: 22 };
 });
