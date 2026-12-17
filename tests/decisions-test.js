@@ -98,10 +98,41 @@ check("قرار التأخير فيه اسم آخر فيديو ومدته", (fun
 check("التأخير بيلغي «آخر فيديو شغال»", !has(bStale, "recent-video-strong"));
 
 /* ====== منصة ساكتة ====== */
-var silent = statsFx();
-silent.platforms[1].items = [ytItem("بوست قديم جدًا", 20, 0)];
-var bSilent = batch({ screen: screenFx(), stats: silent });
-check("فيسبوك ساكتة ٢٠ يوم → محتاج عين", has(bSilent, "silent-facebook") && grp(bSilent, "silent-facebook") === "watch");
+function facebookState(coverage, items, more, clock) {
+  var data = statsFx(), fb = data.platforms[1], now = clock || NOW;
+  fb.items_coverage = coverage; fb.items = items;
+  data.platforms[2].items = [ytItem("old Instagram", 22, 0)];
+  data.platforms = data.platforms.concat(more || []);
+  var prior = { items: [{key:"silent-facebook",title:"Facebook 20 days"},{key:"other",title:"other"}], resolvedLog: [{sig:"retained|2",resolvedAt:isoDaysAgo(1)}] };
+  var current = D.analyze({stats:data}, now);
+  var remembered = D.rememberResolved(prior, D.withdrawUnverifiedFacebook(data, D.diff(prior, current), now), now);
+  return [has(current,"silent-facebook"), remembered.changes.resolved.some(function (x) { return x.key === "silent-facebook"; }),
+    remembered.resolvedLog.some(function (x) { return x.sig.indexOf("silent-facebook|") === 0; }), has(current,"silent-instagram"),
+    remembered.resolvedLog.some(function (x) { return x.sig === "other|other"; })].join();
+}
+var oldFb = ytItem("old Facebook", 20, 0), recentFb = ytItem("recent Facebook", 2, 0);
+var withdrawn = "false,false,false,true,true", restored = "false,true,true,true,true";
+check("an old Facebook sample without complete coverage is silently withdrawn", facebookState(undefined,[oldFb]) === withdrawn);
+check("partial Facebook coverage is no proof of recovery", facebookState("partial",[recentFb]) === withdrawn);
+check("complete coverage with an old verifiable post still supports the original alert", facebookState("complete",[oldFb]) === "true,false,false,true,true");
+check("complete coverage confirms a recent verifiable Facebook post", facebookState("complete",[recentFb]) === restored);
+check("exactly 14 days is old, not resumed posting", facebookState("complete",[ytItem("boundary",14,0)]) === "true,false,false,true,true");
+check("publication at the current time is admissible", facebookState("complete",[ytItem("now",0,0)]) === restored);
+check("future publication beside a recent valid item cannot certify recovery", facebookState("complete",[recentFb,ytItem("future",-1,0)]) === withdrawn);
+check("empty item list is not evidence of silence", facebookState("complete",[]) === withdrawn);
+check("malformed Facebook collection does not hide Instagram", facebookState("complete",{0:recentFb,length:1}) === withdrawn);
+check("null item next to a recent valid item is ambiguous", facebookState("complete",[recentFb,null]) === withdrawn);
+check("malformed Facebook item metrics do not stop unrelated rules", facebookState("complete",[Object.assign({},recentFb,{metrics:[null]})]) === withdrawn);
+check("conflicting duplicate Facebook rows fail closed both ways", facebookState("complete",[oldFb],[{id:"facebook",items_coverage:"complete",items:[recentFb]}]) === withdrawn && facebookState("complete",[recentFb],[{id:"facebook",items_coverage:"partial",items:[oldFb]}]) === withdrawn);
+check("null platform slot does not hide the unrelated Instagram alert", facebookState(undefined,[oldFb],[null]) === withdrawn);
+var invalidDates = ["2026-11-31T12:00:00+04:00","2026-11-29T12:00:00","2026-11-29","Nov 29 2026 12:00:00 GMT+0400","2026-11-29T24:00:00+04:00","2026-11-29T12:00:00+04:60","2026-11-29T12:00:00+04:00\n"];
+invalidDates.forEach(function (date, index) {
+  check("reject malformed Facebook timestamp " + (index + 1) + " near both decision thresholds", [NOW,new Date("2027-01-10T00:00:00Z")].every(function (now) {
+    return facebookState("complete",[{title:"invalid",date:date}],null,now) === withdrawn;
+  }));
+});
+check("valid Dubai offset supports a verified recent post", facebookState("complete",[{title:"valid",date:"2026-11-29T12:00:00+04:00"}]) === restored);
+check("valid UTC leap-day timestamp with milliseconds can certify recovery", facebookState("complete",[{title:"valid",date:"2028-02-29T12:00:00.123Z"}],null,new Date("2028-03-02T00:00:00Z")) === restored);
 
 /* ====== شاشة قديمة ====== */
 var bOldFeed = batch({ screen: screenFx({ updated: isoHoursAgo(9) }), stats: statsFx() });

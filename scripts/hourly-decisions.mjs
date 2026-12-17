@@ -102,13 +102,14 @@ if (screen && Array.isArray(screen.staff)) {
     JSON.stringify({ t: now.toISOString(), staff: screen.staff.map((s) => ({ id: s.id, name: s.name, state: s.state, g: s.g })) }) + "\n");
 }
 if (stats && Array.isArray(stats.platforms)) {
+  const platforms = stats.platforms.filter((p) => p && typeof p === "object" && !Array.isArray(p));
   const KEEP = ["subscribers", "subs_gained_7d", "views_48h", "views_last_15_videos", "videos"];
   appendFileSync(new URL(`stats-${month}.jsonl`, histDir),
-    JSON.stringify({ t: now.toISOString(), platforms: stats.platforms.map((p) => ({ id: p.id,
-      m: Object.fromEntries((p.metrics || []).filter((m) => KEEP.includes(m.key) && m.state === "ok" && typeof m.value === "number").map((m) => [m.key, m.value])) })) }) + "\n");
+    JSON.stringify({ t: now.toISOString(), platforms: platforms.map((p) => ({ id: p.id,
+      m: Object.fromEntries((Array.isArray(p.metrics) ? p.metrics : []).filter((m) => m && KEEP.includes(m.key) && m.state === "ok" && typeof m.value === "number").map((m) => [m.key, m.value])) })) }) + "\n");
   /* لقطات مشاهدات كل فيديو يوتيوب (u=الرابط، d=تاريخ النشر، v=المشاهدات) —
      منها مشاهدات أول ٢٤/٤٨ ساعة لقاعدة «أحسن وقت للنشر» بدل إجمالي المشاهدات المظلّل بالعمر. */
-  const yt = stats.platforms.find((p) => p.id === "youtube");
+  const yt = platforms.find((p) => p.id === "youtube");
   const vids = ((yt && yt.items) || []).map((it) => {
     const m = (it.metrics || []).find((x) => x.label === "مشاهدات" && typeof x.value === "number");
     return it.url && it.date && m ? { u: it.url, d: it.date, v: m.value } : null;
@@ -135,7 +136,7 @@ const batch = D.analyze({ screen, stats, history, tr, jessica, jessicaFb: jessic
 const diffed = prev && Array.isArray(prev.items)
   ? D.diff(prev, batch)
   : { new: batch.items, escalated: [], resolved: [] };
-const mem = D.rememberResolved(prev, diffed, now);
+const mem = D.rememberResolved(prev, D.withdrawUnverifiedFacebook(stats, diffed, now), now);
 
 const out = { asOf: batch.asOf, github: ghStable, sources: batch.sources, items: batch.items, workers: batch.workers ?? null, changes: mem.changes, resolvedLog: mem.resolvedLog };
 writeFileSync(new URL("../decisions.json", import.meta.url), JSON.stringify(out, null, 2) + "\n");
