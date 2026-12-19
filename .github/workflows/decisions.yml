@@ -28,3 +28,19 @@ jobs:
           git add decisions.json history/
           git diff --cached --quiet || git commit -m "decisions: hourly batch"
           git push
+      - name: Nudge the Work Screen watchers
+        # GitHub drops cron slots on the other repos for hours at a time (2026-12-19: the Work Screen weather
+        # snapshot sat 5h34m with no run while this job kept ticking every hour). This hourly tick is the one
+        # reliable event those workflows get, so it pings them. It carries no data and forces nothing: the weather
+        # and watchdog workflows decide for themselves whether there is anything to publish or dispatch.
+        # A failed nudge must not turn the board job red, so it only warns.
+        env:
+          WS_HOOK_TOKEN: ${{ secrets.WS_HOOK_TOKEN }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $WS_HOOK_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/bishoynabilanis/work-screen/dispatches \
+            -d '{"event_type":"makkook-tick"}')
+          echo "work-screen nudge: HTTP $code"
+          if [ "$code" != "204" ]; then echo "::warning::the work-screen nudge did not land (HTTP $code)"; fi
