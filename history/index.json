@@ -1,8 +1,11 @@
 {
-  "updated": "2026-12-31T23:05:18.503Z",
+  "updated": "2027-01-01T00:05:21.738Z",
   "files": [
     "stats-2026-12.jsonl",
+    "stats-2027-01.jsonl",
     "videos-2026-12.jsonl",
-    "work-2026-12.jsonl"
+    "videos-2027-01.jsonl",
+    "work-2026-12.jsonl",
+    "work-2027-01.jsonl"
   ]
 }
